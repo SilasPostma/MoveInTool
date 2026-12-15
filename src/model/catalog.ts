@@ -15,6 +15,75 @@ const W = COL.walnut;
  * (make it small for a nearly flat screen). panel(m, pw, H) adds the parts of one panel through m(u, z, len, h, color, mat, depth),
  * where u runs along the panel from -pw/2 to pw/2.
  */
+/** Frames for a gallery wall filling w × h (cm), front face at +y. */
+function galleryWall(w: number, d: number, h: number, o: Record<string, string>): Part[] {
+  const r = rand(97 * Number(o.seed ?? 1) + 13);
+  // Loose, random hang: frames of mixed sizes and shapes dropped at random spots, biggest first,
+  // keeping a few cm between neighbours. No rows, no columns.
+  const gap = 4;
+  const cells: [number, number, number, number][] = []; // x, z (bottom-left), width, height
+  const shapes = [
+    [0.75, 1], [1, 0.75], [1, 1], [0.7, 1], [1, 0.7], [0.6, 0.85], [0.8, 0.6],
+  ];
+  const scale = Math.min(48, Math.max(22, Math.sqrt(w * h) * 0.38));
+  const sizes: [number, number][] = [];
+  const n = Math.max(4, Math.round((w * h) / 900));
+  for (let i = 0; i < n * 3; i++) {
+    const [sx, sz] = shapes[Math.floor(r() * shapes.length)];
+    const k = scale * (0.4 + r() * 0.65);
+    sizes.push([Math.max(12, sx * k), Math.max(12, sz * k)]);
+  }
+  sizes.sort((p, q) => q[0] * q[1] - p[0] * p[1]);
+  const free = (x: number, z: number, cw: number, ch: number) =>
+    cells.every(([px, pz, pw, ph]) => x + cw + gap <= px || px + pw + gap <= x || z + ch + gap <= pz || pz + ph + gap <= z);
+  for (const [cw0, ch0] of sizes) {
+    const cw = Math.min(cw0, w);
+    const ch = Math.min(ch0, h);
+    // bias towards the middle so the cluster has a soft, organic edge
+    for (let t = 0; t < 60; t++) {
+      const x = (w - cw) * (0.5 + (r() + r() - 1) * 0.6);
+      const z = (h - ch) * (0.5 + (r() + r() - 1) * 0.6);
+      if (free(x, z, cw, ch)) {
+        cells.push([x, z, cw, ch]);
+        break;
+      }
+    }
+  }
+  const frameCols = ['#1c1c1e', '#5b3a26', '#b48858', '#efebe4', '#b8913f'];
+  const art = [COL.terracotta, COL.sage, COL.mustard, COL.navy, COL.dustyPink, COL.rust, COL.charcoal, '#6e7f86', COL.cream, COL.linen];
+  const out: Part[] = [];
+  cells.forEach(([cx, cz, cw, ch], i) => {
+    const fc = o.mix === 'mixed' ? frameCols[Math.floor(r() * frameCols.length)] : (o.color ?? COL.black);
+    const x = cx + cw / 2 - w / 2;
+    const b = Math.min(2.5, Math.min(cw, ch) * 0.08); // frame moulding
+    out.push(box(x, 0, cz, cw, d, ch, fc, fc === '#b8913f' ? 'brass' : 'paint'));
+    const mat = r() < 0.55; // passe-partout
+    const pw = cw - 2 * b;
+    const ph = ch - 2 * b;
+    const y = d / 2 + 0.15;
+    const ax = x;
+    let az = cz + b;
+    let aw = pw;
+    let ah = ph;
+    if (mat) {
+      out.push(box(x, y, cz + b, pw, 0.3, ph, '#f4f0e8', 'paint'));
+      const m = Math.min(pw, ph) * 0.18;
+      aw = pw - 2 * m;
+      ah = ph - 2 * m;
+      az = cz + b + m;
+    }
+    const bg = art[Math.floor(r() * art.length)];
+    out.push(box(ax, y + 0.15, az, aw, 0.3, ah, bg, 'paint'));
+    // a simple motif: a blob, a stripe or a second colour field
+    const fg = art[(art.indexOf(bg) + 1 + Math.floor(r() * (art.length - 1))) % art.length];
+    const kind = (i + Math.floor(r() * 3)) % 3;
+    if (kind === 0) out.push(sph(ax + (r() - 0.5) * aw * 0.3, y + 0.35, az + ah * (0.2 + r() * 0.25), aw * 0.5, 0.3, ah * 0.45, fg, 'paint'));
+    else if (kind === 1) out.push(box(ax, y + 0.35, az + ah * (0.25 + r() * 0.3), aw * 0.75, 0.3, Math.max(1, ah * 0.08), fg, 'paint'));
+    else out.push(box(ax - aw * 0.2, y + 0.35, az, aw * 0.4, 0.3, ah * (0.4 + r() * 0.4), fg, 'paint'));
+  });
+  return out;
+}
+
 type PanelPart = (u: number, z: number, len: number, h: number, color: string, mat?: Part['mat'], depth?: number, y?: number) => void;
 function foldingScreen(w: number, d: number, n: number, panel: (m: PanelPart, pw: number, i: number) => void): Part[] {
   const out: Part[] = [];
@@ -668,6 +737,56 @@ export const CATALOG: FurnitureDef[] = [
       sph(w * 0.12, d / 2 + 0.3, h * 0.45, w * 0.3, 0.3, h * 0.3, COL.sage, 'paint'),
       box(0, d / 2 + 0.4, h * 0.22, w * 0.6, 0.3, 1.2, '#2b2b2b', 'paint'),
     ],
+  },
+  {
+    id: 'gallery-wall',
+    name: 'Gallery wall',
+    category: 'decor',
+    owned: false,
+    photos: [],
+    dims: { w: 160, d: 3, h: 110 },
+    status: 'estimate',
+    note: 'A loose cluster of small frames in mixed sizes. Works above the sofa, a sideboard or along the hall. Resize it or pick another arrangement to reshuffle.',
+    color: '#1c1c1e',
+    wallMounted: true,
+    defaultElev: 105,
+    resize: { w: [60, 280], h: [45, 170] },
+    options: [
+      {
+        id: 'seed',
+        label: 'Arrangement',
+        default: '1',
+        choices: [
+          { value: '1', label: 'A' },
+          { value: '2', label: 'B' },
+          { value: '3', label: 'C' },
+          { value: '4', label: 'D' },
+          { value: '5', label: 'E' },
+          { value: '6', label: 'F' },
+        ],
+      },
+      colorOption(
+        [
+          { value: '#1c1c1e', label: 'Black' },
+          { value: '#5b3a26', label: 'Walnut' },
+          { value: '#b48858', label: 'Oak' },
+          { value: '#efebe4', label: 'White' },
+          { value: '#b8913f', label: 'Brass' },
+        ],
+        '#1c1c1e',
+        'Frames',
+      ),
+      {
+        id: 'mix',
+        label: 'Frame colours',
+        default: 'same',
+        choices: [
+          { value: 'same', label: 'All the same' },
+          { value: 'mixed', label: 'Mixed' },
+        ],
+      },
+    ],
+    build: ({ w, d, h }, o) => galleryWall(w, d, h, o),
   },
   {
     id: 'statues',
