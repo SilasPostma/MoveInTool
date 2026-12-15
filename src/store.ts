@@ -53,7 +53,8 @@ type State = {
 
   // layouts
   switchLayout: (id: string) => void;
-  newLayout: (name: string, copyCurrent: boolean) => void;
+  /** 'copy' = this layout, 'start' = the starting arrangement, 'empty' = nothing placed */
+  newLayout: (name: string, from: 'copy' | 'start' | 'empty') => void;
   renameLayout: (name: string) => void;
   deleteLayout: () => void;
   resetLayout: () => void;
@@ -246,10 +247,11 @@ export const useStore = create<State>()(
       },
 
       switchLayout: (id) => set({ activeId: id, selection: [] }),
-      newLayout: (name, copyCurrent) => {
+      newLayout: (name, from) => {
         get().checkpoint();
         const id = `l${Date.now().toString(36)}`;
-        const items = copyCurrent ? structuredClone(get().items()) : complete({ id, name, items: defaultItems() }).items;
+        // empty: your own pieces all wait in the "In this layout" list, unplaced
+        const items = from === 'copy' ? structuredClone(get().items()) : complete({ id, name, items: from === 'empty' ? {} : defaultItems() }).items;
         set((s) => ({ layouts: { ...s.layouts, [id]: { id, name, items } }, activeId: id, selection: [] }));
       },
       renameLayout: (name) =>

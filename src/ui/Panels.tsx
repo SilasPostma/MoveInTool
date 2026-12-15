@@ -52,8 +52,11 @@ export function TopBar() {
             </option>
           ))}
         </select>
-        <button className="icon" title="Save a copy of this layout as a new variant" onClick={() => { const n = prompt('Name for the new variant', `${layouts[activeId].name} (copy)`); if (n) st.newLayout(n, true); }}>
+        <button className="icon" title="Save a copy of this layout as a new variant" onClick={() => { const n = prompt('Name for the new variant', `${layouts[activeId].name} (copy)`); if (n) st.newLayout(n, 'copy'); }}>
           ＋ Variant
+        </button>
+        <button className="icon" title="Start a new, completely empty variant: nothing placed (your own furniture waits in the 'In this layout' list)" onClick={() => { const n = prompt('Name for the empty variant', 'Empty'); if (n) st.newLayout(n, 'empty'); }}>
+          ＋ Empty
         </button>
         <button className="icon" title="Rename this layout" onClick={() => { const n = prompt('Rename layout', layouts[activeId].name); if (n) st.renameLayout(n); }}>
           ✎
