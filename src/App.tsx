@@ -1,0 +1,144 @@
+import { Component, useEffect, useMemo, type ReactNode } from 'react';
+import { findIssues, placedItems } from './model/geometry';
+import { PlanView } from './plan/PlanView';
+import { useItems, useStore } from './store';
+import { Scene3D } from './three/Scene3D';
+import { Inspector, Sidebar, StatusBar, Toolbar3D, TopBar } from './ui/Panels';
+
+function useShortcuts() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // only fields you type into keep the keys; checkboxes, toggles and sliders don't swallow shortcuts
+      const t = e.target as HTMLElement;
+      const typing = t && (t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable || (t.tagName === 'INPUT' && !['checkbox', 'radio', 'range', 'button'].includes((t as HTMLInputElement).type)));
+      if (typing) return;
+      if (t?.tagName === 'INPUT' && (t as HTMLInputElement).type === 'range' && e.key.startsWith('Arrow')) return; // arrows move the slider
+      if (document.pointerLockElement) return; // walking
+      const s = useStore.getState();
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) s.redo();
+        else s.undo();
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        s.redo();
+        return;
+      }
+      const sel = s.selection.filter((id) => s.items()[id]?.placed);
+      if (mod && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        s.duplicate(sel);
+        return;
+      }
+      if (mod) return;
+      if (e.key === 'Escape') s.select([]);
+      if (!sel.length) return;
+      const items = s.items();
+      const step = e.shiftKey ? 10 : 1;
+      const nudge = (dx: number, dy: number) => {
+        e.preventDefault();
+        s.patchItems(Object.fromEntries(sel.map((id) => [id, { x: items[id].x + dx, y: items[id].y + dy }])), true);
+      };
+      switch (e.key) {
+        case 'r':
+        case 'R':
+          s.rotate(sel, e.shiftKey ? -90 : 90);
+          break;
+        case 'q':
+        case 'Q':
+          s.rotate(sel, -15);
+          break;
+        case 'e':
+        case 'E':
+          s.rotate(sel, 15);
+          break;
+        case 'ArrowLeft':
+          nudge(-step, 0);
+          break;
+        case 'ArrowRight':
+          nudge(step, 0);
+          break;
+        case 'ArrowUp':
+          nudge(0, -step);
+          break;
+        case 'ArrowDown':
+          nudge(0, step);
+          break;
+        case 'Delete':
+        case 'Backspace':
+          s.removeItems(sel);
+          break;
+        case 's':
+        case 'S': {
+          const on = !sel.every((id) => items[id].decor !== false);
+          s.patchItems(Object.fromEntries(sel.map((id) => [id, { decor: on }])), true);
+          break;
+        }
+      }
+    };
+    // capture phase: no element further down can swallow the shortcuts
+    window.addEventListener('keydown', onKey, true);
+    // clicking the plan or the 3D view gives the keyboard back to the shortcuts (a focused dropdown,
+    // search box or number field would otherwise keep it)
+    const release = (e: PointerEvent) => {
+      const a = document.activeElement as HTMLElement | null;
+      if (a && a !== document.body && (e.target as HTMLElement)?.closest?.('.plan, .scene3d')) a.blur();
+    };
+    window.addEventListener('pointerdown', release, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', release, true);
+    };
+  }, []);
+}
+
+/** Keeps the plan usable if the 3D view fails (e.g. WebGL not available or the GPU context is lost). */
+class Guard3D extends Component<{ children: ReactNode }, { error: string | null }> {
+  state = { error: null as string | null };
+  static getDerivedStateFromError(e: Error) {
+    return { error: e.message };
+  }
+  render() {
+    if (this.state.error)
+      return (
+        <div className="error3d">
+          <p>The 3D view stopped working: {this.state.error}</p>
+          <button onClick={() => this.setState({ error: null })}>Try again</button>
+        </div>
+      );
+    return this.props.children;
+  }
+}
+
+export function App() {
+  useShortcuts();
+  const items = useItems();
+  const dims = useStore((s) => s.dims);
+  const view = useStore((s) => s.view);
+  const issues = useMemo(() => findIssues(placedItems(items, dims)), [items, dims]);
+
+  return (
+    <div className="app">
+      <TopBar />
+      <div className="main">
+        <Sidebar issues={issues} />
+        <div className={`stage view-${view}`}>
+          {view !== '3d' && <PlanView issues={issues} />}
+          {view !== 'plan' && (
+            <div className="pane3d">
+              <Guard3D>
+                <Scene3D />
+              </Guard3D>
+              <Toolbar3D />
+            </div>
+          )}
+        </div>
+        <Inspector />
+      </div>
+      <StatusBar issues={issues} />
+    </div>
+  );
+}

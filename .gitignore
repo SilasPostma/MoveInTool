@@ -1,0 +1,6 @@
+node_modules
+dist
+*:Zone.Identifier
+*.tsbuildinfo
+ReferenceImages
+BRAINSTORM.md
