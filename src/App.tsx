@@ -6,6 +6,7 @@ import { Scene3D } from './three/Scene3D';
 import { Inspector, Sidebar, StatusBar, Toolbar3D } from './ui/Panels';
 import { Overlays, removeWithUndo } from './ui/Overlay';
 import { TopBar } from './ui/TopBar';
+import { LockBanner } from './ui/Publish';
 
 function useShortcuts() {
   useEffect(() => {
@@ -127,6 +128,7 @@ export function App() {
   return (
     <div className="app">
       <TopBar />
+      <LockBanner />
       <div className="main">
         <Sidebar issues={issues} />
         <div className={`stage view-${view}`}>

@@ -1,11 +1,27 @@
-// Paste into Firebase console → Firestore Database → Rules.
-// Replace the IDs with the "User UID" of each account (Authentication → Users).
+// Paste into Firebase console → Firestore Database → Rules, then Publish.
+// Both accounts can read every design; only the owner can change or delete theirs.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     match /designs/{id} {
-      allow read, write: if request.auth != null
-        && request.auth.uid in ['REPLACE_WITH_UID_1', 'REPLACE_WITH_UID_2'];
+      function member() {
+        return request.auth != null && request.auth.uid in [
+          '855Rqvz6SYZWES0xuDbkAHc0ktB2', // Justine
+          '5iWrvMomPdgCo8vsfwDeCSvi1M03' // Silas
+        ];
+      }
+      // designs from before ownership have no owner; whoever publishes them next claims them
+      function free() {
+        return !('owner' in resource.data) || resource.data.owner == request.auth.uid;
+      }
+      // '_dims' holds the corrected furniture sizes, which both share
+      function mine() {
+        return id == '_dims' || request.resource.data.owner == request.auth.uid;
+      }
+      allow read: if member();
+      allow create: if member() && mine();
+      allow update: if member() && mine() && (id == '_dims' || free());
+      allow delete: if member() && id != '_dims' && free();
     }
   }
 }

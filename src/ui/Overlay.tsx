@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { FURNITURE_BY_ID } from '../model/furniture';
+import { refuseEdit } from '../cloud/account';
 import { useStore } from '../store';
 
 // In-app replacements for prompt / confirm / alert: a modal dialog and toasts (with an Undo button
@@ -60,7 +61,7 @@ function TextForm({ label, value = '', confirm = 'Save', onSubmit, close }: { la
 
 /** Remove pieces from the plan, with a toast to take it back. */
 export function removeWithUndo(ids: string[]) {
-  if (!ids.length) return;
+  if (!ids.length || refuseEdit(useStore.getState().activeId)) return;
   const s = useStore.getState();
   const items = s.items();
   const name = ids.length === 1 ? FURNITURE_BY_ID[items[ids[0]]?.def]?.name ?? 'Piece' : `${ids.length} pieces`;

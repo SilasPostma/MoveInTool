@@ -172,4 +172,5 @@ export type Layout = {
   id: string;
   name: string;
   items: Record<string, ItemState>;
+  note?: string;
 };

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { lockedBy, refuseEdit } from './cloud/account';
 import { persist } from 'zustand/middleware';
 import { DEFAULT_DIMS, DEFAULT_ITEMS, defaultItems, defaultLayouts } from './model/defaultLayout';
 import { FURNITURE, FURNITURE_BY_ID } from './model/furniture';
@@ -60,6 +61,7 @@ type State = {
   /** delete a layout (the active one by default); the last one stays */
   deleteLayout: (id?: string) => void;
   resetLayout: () => void;
+  setNote: (id: string, note: string) => void;
   importData: (json: string) => string | null;
   exportData: () => string;
 
@@ -87,6 +89,10 @@ export const defaultDoorOpen = (id: string) => id !== 'door-front' && !id.starts
 
 const MAX_HISTORY = 100;
 const snap = (s: State): Snapshot => ({ layouts: s.layouts, dims: s.dims });
+
+/** Undo leaves other people's variants alone, and keeps written notes. */
+const keepNotes = (layouts: Record<string, Layout>, current: Record<string, Layout>) =>
+  Object.fromEntries(Object.entries(layouts).map(([id, l]) => [id, !current[id] ? l : lockedBy(id) ? current[id] : { ...l, note: current[id].note }]));
 
 /**
  * Bring a (possibly older) layout up to date: every one of your own pieces has an entry,
@@ -131,7 +137,9 @@ const newUid = (defId: string, items: Record<string, ItemState>) => {
 
 export const useStore = create<State>()(
   persist(
-    (set, get) => ({
+    (set, get) => {
+      const remember = () => set((s) => ({ past: [...s.past.slice(-MAX_HISTORY), snap(s)], future: [] }));
+      return {
       layouts: defaultLayouts(),
       activeId: 'default',
       dims: DEFAULT_DIMS,
@@ -157,9 +165,12 @@ export const useStore = create<State>()(
         set({ selection: sel.includes(id) ? sel.filter((s) => s !== id) : [...sel, id] });
       },
 
-      checkpoint: () => set((s) => ({ past: [...s.past.slice(-MAX_HISTORY), snap(s)], future: [] })),
+      checkpoint: () => {
+        if (!lockedBy(get().activeId)) remember();
+      },
 
       patchItems: (patches, history = false) => {
+        if (refuseEdit(get().activeId)) return;
         if (history) get().checkpoint();
         set((s) => {
           const layout = s.layouts[s.activeId];
@@ -194,6 +205,7 @@ export const useStore = create<State>()(
       setPlaced: (id, placed) => get().patchItems({ [id]: { placed } }, true),
 
       addItem: (defId, x, y, extra = {}) => {
+        if (refuseEdit(get().activeId)) return '';
         const def = FURNITURE_BY_ID[defId];
         const items = get().items();
         // any piece can be placed several times; an own piece that is stored away is put back first
@@ -205,6 +217,7 @@ export const useStore = create<State>()(
       },
 
       duplicate: (ids) => {
+        if (refuseEdit(get().activeId)) return;
         const items = get().items();
         const patches: Record<string, Partial<ItemState>> = {};
         const created: string[] = [];
@@ -222,6 +235,7 @@ export const useStore = create<State>()(
       },
 
       removeItems: (ids) => {
+        if (refuseEdit(get().activeId)) return;
         get().checkpoint();
         set((s) => {
           const layout = s.layouts[s.activeId];
@@ -241,6 +255,7 @@ export const useStore = create<State>()(
       setShowDecor: (showDecor) => set({ showDecor }),
 
       setDims: (id, dims) => {
+        if (refuseEdit(get().activeId)) return;
         get().checkpoint();
         set((s) => {
           const next = { ...s.dims };
@@ -252,7 +267,7 @@ export const useStore = create<State>()(
 
       switchLayout: (id) => set({ activeId: id, selection: [] }),
       newLayout: (name, from) => {
-        get().checkpoint();
+        remember();
         const id = `l${Date.now().toString(36)}`;
         // empty: your own pieces all wait in the "In this layout" list, unplaced
         const items = from === 'copy' ? structuredClone(get().items()) : complete({ id, name, items: from === 'empty' ? {} : defaultItems() }).items;
@@ -261,21 +276,27 @@ export const useStore = create<State>()(
       renameLayout: (name, id) =>
         set((s) => {
           const key = id ?? s.activeId;
+          if (lockedBy(key)) return {};
           return s.layouts[key] ? { layouts: { ...s.layouts, [key]: { ...s.layouts[key], name } } } : {};
         }),
       deleteLayout: (id) => {
         const s = get();
         const key = id ?? s.activeId;
-        if (Object.keys(s.layouts).length <= 1 || !s.layouts[key]) return;
-        s.checkpoint();
+        if (Object.keys(s.layouts).length <= 1 || !s.layouts[key] || refuseEdit(key)) return;
+        remember();
         const layouts = { ...s.layouts };
         delete layouts[key];
         const activeId = key === s.activeId ? Object.keys(layouts)[0] : s.activeId;
         set({ layouts, activeId, selection: key === s.activeId ? [] : s.selection });
       },
       resetLayout: () => {
-        get().checkpoint();
+        if (refuseEdit(get().activeId)) return;
+        remember();
         set((s) => ({ layouts: { ...s.layouts, [s.activeId]: { ...s.layouts[s.activeId], items: complete({ id: s.activeId, name: '', items: (DEFAULT_ITEMS[s.activeId] ?? defaultItems)() }).items } }, selection: [] }));
+      },
+
+      setNote: (id, note) => {
+        if (!refuseEdit(id)) set((s) => ({ layouts: { ...s.layouts, [id]: { ...s.layouts[id], note: note || undefined } } }));
       },
 
       exportData: () => {
@@ -286,9 +307,11 @@ export const useStore = create<State>()(
         try {
           const data = JSON.parse(json);
           if (!data.layouts || typeof data.layouts !== 'object') return 'This file has no layouts.';
-          get().checkpoint();
+          remember();
           const layouts: Record<string, Layout> = {};
           for (const [id, l] of Object.entries(data.layouts as Record<string, Layout>)) layouts[id] = complete({ ...l, id });
+          // an import never changes someone else's variant
+          for (const [id, l] of Object.entries(get().layouts)) if (lockedBy(id)) layouts[id] = l;
           const activeId = data.activeId && layouts[data.activeId] ? data.activeId : Object.keys(layouts)[0];
           set({ layouts, activeId, dims: data.dims ?? {}, selection: [] });
           return null;
@@ -301,13 +324,13 @@ export const useStore = create<State>()(
         const s = get();
         const prev = s.past[s.past.length - 1];
         if (!prev) return;
-        set({ ...prev, past: s.past.slice(0, -1), future: [snap(s), ...s.future], activeId: prev.layouts[s.activeId] ? s.activeId : Object.keys(prev.layouts)[0] });
+        set({ ...prev, layouts: keepNotes(prev.layouts, s.layouts), past: s.past.slice(0, -1), future: [snap(s), ...s.future], activeId: prev.layouts[s.activeId] ? s.activeId : Object.keys(prev.layouts)[0] });
       },
       redo: () => {
         const s = get();
         const next = s.future[0];
         if (!next) return;
-        set({ ...next, past: [...s.past, snap(s)], future: s.future.slice(1), activeId: next.layouts[s.activeId] ? s.activeId : Object.keys(next.layouts)[0] });
+        set({ ...next, layouts: keepNotes(next.layouts, s.layouts), past: [...s.past, snap(s)], future: s.future.slice(1), activeId: next.layouts[s.activeId] ? s.activeId : Object.keys(next.layouts)[0] });
       },
 
       setView: (view) => set({ view }),
@@ -329,7 +352,8 @@ export const useStore = create<State>()(
         get().patchItems(patches, true);
       },
       toggleCollapsed: (key) => set((s) => ({ collapsed: { ...s.collapsed, [key]: !s.collapsed[key] } })),
-    }),
+      };
+    },
     {
       name: 'moveintool-v1',
       version: 2,

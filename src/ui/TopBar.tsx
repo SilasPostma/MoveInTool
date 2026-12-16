@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import { useStore } from '../store';
 import { Account } from './Account';
 import { Menu, askText, openDialog, toast, toastUndo } from './Overlay';
+import { NotesButton, PublishButton, deleteVariant, duplicateVariant, useVariantInfo } from './Publish';
+import { lockedBy, useCloud } from '../cloud/account';
 
 type Source = 'copy' | 'start' | 'empty';
 
@@ -65,6 +67,8 @@ function VariantRow({ id, active, close }: { id: string; active: boolean; close:
   const many = useStore((s) => Object.keys(s.layouts).length > 1);
   const [editing, setEditing] = useState(false);
   const st = useStore.getState();
+  const { label } = useVariantInfo(id);
+  const locked = useCloud((s) => !!lockedBy(id, s));
   const commit = (v: string) => {
     setEditing(false);
     if (v.trim() && v.trim() !== layout.name) st.renameLayout(v.trim(), id);
@@ -94,32 +98,33 @@ function VariantRow({ id, active, close }: { id: string; active: boolean; close:
           }}
         />
       ) : (
-        <span className="vname" title="Double-click to rename" onDoubleClick={(e) => { e.stopPropagation(); setEditing(true); }}>
+        <span className="vname" title="Double-click to rename" onDoubleClick={(e) => { e.stopPropagation(); if (!locked) setEditing(true); }}>
           {layout.name}
-          <small>{placedCount(id)} pieces</small>
+          <small>
+            {placedCount(id)} pieces{label && ` · ${label}`}
+          </small>
+          {layout.note && <small className="vnote">{layout.note}</small>}
         </span>
       )}
       <span className="row-actions" onClick={(e) => e.stopPropagation()}>
-        <button className="mini" title="Rename" onClick={() => setEditing(true)}>✎</button>
+        <button className="mini" title="Rename" disabled={locked} onClick={() => setEditing(true)}>✎</button>
         <button
           className="mini"
           title="Duplicate"
           onClick={() => {
-            st.switchLayout(id);
-            st.newLayout(`${layout.name} (copy)`, 'copy');
             close();
-            toast(`Duplicated “${layout.name}”`);
+            duplicateVariant(id);
           }}
         >
           ⧉
         </button>
         <button
           className="mini danger-soft"
-          title={many ? 'Delete' : 'The last variant can’t be deleted'}
-          disabled={!many}
+          title={locked ? 'Only the owner can delete this' : many ? 'Delete' : 'The last variant can’t be deleted'}
+          disabled={!many || locked}
           onClick={() => {
-            st.deleteLayout(id);
-            toastUndo(`Deleted “${layout.name}”`);
+            close();
+            deleteVariant(id);
           }}
         >
           🗑
@@ -133,6 +138,7 @@ function VariantMenu() {
   const ids = useStore((s) => Object.keys(s.layouts).join('|'));
   const activeId = useStore((s) => s.activeId);
   const name = useStore((s) => s.layouts[s.activeId].name);
+  const { label } = useVariantInfo(activeId);
   return (
     <Menu
       className="variants"
@@ -140,6 +146,7 @@ function VariantMenu() {
         <button className={`variant-trigger ${open ? 'on' : ''}`} onClick={toggle} title="Switch, rename or add layout variants">
           <span className="vt-label">Variant</span>
           <b>{name}</b>
+          {label && <span className="vt-author">{label}</span>}
           <span className="caret">▾</span>
         </button>
       )}
@@ -164,6 +171,8 @@ function VariantMenu() {
 
 export function TopBar() {
   const view = useStore((s) => s.view);
+  const activeId = useStore((s) => s.activeId);
+  const locked = useCloud((s) => !!lockedBy(activeId, s));
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
   const st = useStore.getState();
@@ -178,6 +187,24 @@ export function TopBar() {
     URL.revokeObjectURL(a.href);
   };
 
+  const downloadModel = async (cut: boolean) => {
+    const cur = useStore.getState();
+    const name = cur.layouts[cur.activeId].name;
+    toast('Building the 3D model…');
+    try {
+      const { exportGlb } = await import('../three/exportGlb');
+      const file = name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'variant';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([await exportGlb(cut)], { type: 'model/gltf-binary' }));
+      a.download = `${file}${cut ? '-dollhouse' : ''}.glb`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch (e) {
+      console.error(e);
+      toast('Could not export the 3D model', { tone: 'error', ms: 6000 });
+    }
+  };
+
   return (
     <header className="topbar">
       <div className="brand">
@@ -189,6 +216,12 @@ export function TopBar() {
       </div>
 
       <VariantMenu />
+
+      <div className="group">
+        <NotesButton />
+      </div>
+
+      <PublishButton />
 
       <div className="group">
         <button className="icon" onClick={st.undo} disabled={!canUndo} title="Undo (Ctrl+Z)">↶</button>
@@ -224,11 +257,21 @@ export function TopBar() {
               <small>Replace all variants from a backup</small>
             </button>
             <div className="menu-sep" />
-            <button className="menu-item" onClick={() => { close(); const cur = useStore.getState(); askText('Rename variant', { label: 'Name', value: cur.layouts[cur.activeId].name, onSubmit: (v) => cur.renameLayout(v) }); }}>
+            <button className="menu-item" onClick={() => { close(); downloadModel(false); }}>
+              <span className="mi-icon">◈</span> 3D model of this variant
+              <small>GLB file, full rooms with ceiling</small>
+            </button>
+            <button className="menu-item" onClick={() => { close(); downloadModel(true); }}>
+              <span className="mi-icon">⌂</span> Dollhouse model
+              <small>GLB file, low walls, no ceiling</small>
+            </button>
+            <div className="menu-sep" />
+            <button className="menu-item" disabled={locked} onClick={() => { close(); const cur = useStore.getState(); askText('Rename variant', { label: 'Name', value: cur.layouts[cur.activeId].name, onSubmit: (v) => cur.renameLayout(v) }); }}>
               <span className="mi-icon">✎</span> Rename this variant…
             </button>
             <button
               className="menu-item danger-soft"
+              disabled={locked}
               onClick={() => {
                 close();
                 st.resetLayout();

@@ -393,7 +393,7 @@ function Building({ cut }: { cut: boolean }) {
   );
 }
 
-export function ApartmentMesh({ cut }: { cut: boolean }) {
+export function ApartmentMesh({ cut, building = true }: { cut: boolean; building?: boolean }) {
   return (
     <group>
       <Floor />
@@ -403,7 +403,7 @@ export function ApartmentMesh({ cut }: { cut: boolean }) {
         <Fixed key={f.id} f={f} cut={cut} />
       ))}
       {!cut && <Ceiling />}
-      <Building cut={cut} />
+      {building && <Building cut={cut} />}
     </group>
   );
 }

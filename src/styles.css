@@ -308,9 +308,9 @@ h4.fold-head { display: flex; align-items: center; gap: 6px; }
 .walk-hint { position: absolute; left: 50%; top: calc(50% + 22px); transform: translateX(-50%); background: rgba(20,22,26,0.7); color: #fff; padding: 4px 10px; border-radius: 8px; font-size: 13px; pointer-events: none; white-space: nowrap; }
 .walk-hint kbd { background: #fff; color: #222; border-radius: 4px; padding: 0 5px; margin-right: 4px; font-size: 11px; }
 
-.account { position: relative; }
-.login { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: flex; flex-direction: column; gap: 8px; width: 220px; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.12); }
-.login input { border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; background: #fff; }
+.gate { height: 100%; display: grid; place-items: center; }
+.login { display: flex; flex-direction: column; gap: 10px; width: 280px; max-width: calc(100vw - 32px); padding: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,0.1); }
+.login input { border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; background: #fff; }
 .login small { color: var(--error); }
 
 /* ── v4: menus, dialogs, toasts, drag-to-place ───────────────── */
@@ -439,3 +439,14 @@ h4.fold-head { display: flex; align-items: center; gap: 6px; }
 .scene-card .scene-time input[type=range] { width: 100%; }
 .scene-card .presets { display: flex; }
 .scene-card .presets button { flex: 1; }
+
+/* ── publishing, authors and notes ── */
+.vt-author { color: var(--muted); font-size: 11px; }
+.vname small.vnote { display: block; max-width: 190px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-style: italic; }
+.field textarea { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; background: #fff; resize: vertical; }
+.confirm-tick { display: flex; gap: 8px; align-items: center; margin: 10px 0 14px; cursor: pointer; }
+.variant-trigger { max-width: 420px; }
+.variant-trigger b { flex: 0 0 auto; max-width: 170px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.variant-trigger .vt-author { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.variants .vname small:not(.vnote) { white-space: normal; }
+.lock-banner { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 6px 14px; background: #fff4d6; border-bottom: 1px solid var(--line); }
