@@ -95,7 +95,7 @@ export function TopBar() {
             e.target.value = '';
           }}
         />
-        <button onClick={() => confirm('Put your furniture back in the starting layout and remove added catalog pieces? (You can undo this.)') && st.resetLayout()} title="Reset this layout to the starting arrangement">
+        <button onClick={() => confirm('Put your furniture back in its default layout and remove added catalog pieces? (You can undo this.)') && st.resetLayout()} title="Reset this layout to the starting arrangement">
           Reset
         </button>
       </div>

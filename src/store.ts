@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { defaultItems, defaultLayout } from './model/defaultLayout';
+import { DEFAULT_DIMS, DEFAULT_ITEMS, defaultItems, defaultLayouts } from './model/defaultLayout';
 import { FURNITURE, FURNITURE_BY_ID } from './model/furniture';
 import type { Dims, ItemState, Layout } from './model/types';
 
@@ -128,9 +128,9 @@ const newUid = (defId: string, items: Record<string, ItemState>) => {
 export const useStore = create<State>()(
   persist(
     (set, get) => ({
-      layouts: { default: defaultLayout() },
+      layouts: defaultLayouts(),
       activeId: 'default',
-      dims: {},
+      dims: DEFAULT_DIMS,
       selection: [],
       view: 'split',
       cam: 'orbit',
@@ -267,7 +267,7 @@ export const useStore = create<State>()(
       },
       resetLayout: () => {
         get().checkpoint();
-        set((s) => ({ layouts: { ...s.layouts, [s.activeId]: { ...s.layouts[s.activeId], items: complete({ id: s.activeId, name: '', items: defaultItems() }).items } }, selection: [] }));
+        set((s) => ({ layouts: { ...s.layouts, [s.activeId]: { ...s.layouts[s.activeId], items: complete({ id: s.activeId, name: '', items: (DEFAULT_ITEMS[s.activeId] ?? defaultItems)() }).items } }, selection: [] }));
       },
 
       exportData: () => {
@@ -329,7 +329,8 @@ export const useStore = create<State>()(
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>;
         const layouts: Record<string, Layout> = {};
-        for (const [id, l] of Object.entries(p.layouts ?? current.layouts)) layouts[id] = complete(l);
+        // the single default used to be called 'Starting layout'
+        for (const [id, l] of Object.entries(p.layouts ?? current.layouts)) layouts[id] = complete(id === 'default' && l.name === 'Starting layout' ? { ...l, name: 'Variant 1' } : l);
         const activeId = p.activeId && layouts[p.activeId] ? p.activeId : Object.keys(layouts)[0];
         return { ...current, ...p, layouts, activeId };
       },

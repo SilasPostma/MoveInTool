@@ -30,4 +30,4 @@ Then open http://localhost:5173. Pushing to `main` builds and deploys the site t
 - `src/model/owned.ts`: your own furniture (dimensions, 3D shape, styling).
 - `src/model/catalog.ts`: the catalog ideas. `src/model/parts.ts` has the shared building blocks (books, plants, statues, palette, colour swatches).
 - `src/three/`: the 3D scene (apartment, furniture, outside view, sun and sky, catalog previews).
-- `src/model/defaultLayout.ts`: the starting arrangement.
+- `src/model/defaultLayout.ts`: the two default layouts (Variant 1 and Variant 2).
