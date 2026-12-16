@@ -1,107 +1,12 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { APARTMENT } from '../model/apartment';
 import { CATEGORIES, FURNITURE, FURNITURE_BY_ID, dimsFor, optsFor } from '../model/furniture';
 import { findIssues, placeOne, placedItems, polyBounds, surfaceUnder, type Issue } from '../model/geometry';
 import type { Category, Dims, FurnitureDef, ItemState } from '../model/types';
-import { DRAG_MIME, planViewport } from '../plan/PlanView';
-import { useItems, useStore } from '../store';
+import { planViewport, startPieceDrag } from '../plan/PlanView';
+import { defaultDoorOpen, useItems, useStore } from '../store';
 import { useThumb } from '../three/thumbnails';
-
-// ── Top bar ────────────────────────────────────────────────────────────────
-
-export function TopBar() {
-  const layouts = useStore((s) => s.layouts);
-  const activeId = useStore((s) => s.activeId);
-  const view = useStore((s) => s.view);
-  const canUndo = useStore((s) => s.past.length > 0);
-  const canRedo = useStore((s) => s.future.length > 0);
-  const st = useStore.getState();
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  const download = () => {
-    const blob = new Blob([st.exportData()], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `moveintool-layouts-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
-
-  return (
-    <header className="topbar">
-      <div className="brand">
-        <div className="logo">⌂</div>
-        <div>
-          <strong>MoveInTool</strong>
-          <span>1-bedroom apartment · top-floor corner</span>
-        </div>
-      </div>
-
-      <div className="group">
-        <select
-          value={activeId}
-          onChange={(e) => {
-            st.switchLayout(e.target.value);
-            e.target.blur(); // hand the keyboard back to the shortcuts
-          }}
-          title="Layout variant"
-        >
-          {Object.values(layouts).map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
-        </select>
-        <button className="icon" title="Save a copy of this layout as a new variant" onClick={() => { const n = prompt('Name for the new variant', `${layouts[activeId].name} (copy)`); if (n) st.newLayout(n, 'copy'); }}>
-          ＋ Variant
-        </button>
-        <button className="icon" title="Start a new, completely empty variant: nothing placed (your own furniture waits in the 'In this layout' list)" onClick={() => { const n = prompt('Name for the empty variant', 'Empty'); if (n) st.newLayout(n, 'empty'); }}>
-          ＋ Empty
-        </button>
-        <button className="icon" title="Rename this layout" onClick={() => { const n = prompt('Rename layout', layouts[activeId].name); if (n) st.renameLayout(n); }}>
-          ✎
-        </button>
-        <button className="icon" title="Delete this layout" disabled={Object.keys(layouts).length < 2} onClick={() => confirm(`Delete "${layouts[activeId].name}"?`) && st.deleteLayout()}>
-          🗑
-        </button>
-      </div>
-
-      <div className="group">
-        <button className="icon" onClick={st.undo} disabled={!canUndo} title="Undo (Ctrl+Z)">↶</button>
-        <button className="icon" onClick={st.redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)">↷</button>
-      </div>
-
-      <div className="group seg">
-        {(['plan', 'split', '3d'] as const).map((v) => (
-          <button key={v} className={view === v ? 'on' : ''} onClick={() => st.setView(v)}>
-            {v === 'plan' ? '2D' : v === 'split' ? '2D + 3D' : '3D'}
-          </button>
-        ))}
-      </div>
-
-      <div className="group">
-        <button onClick={download} title="Download all layouts as a JSON file">Export</button>
-        <button onClick={() => fileRef.current?.click()} title="Load layouts from a JSON file">Import</button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json"
-          hidden
-          onChange={async (e) => {
-            const f = e.target.files?.[0];
-            if (!f) return;
-            const err = st.importData(await f.text());
-            if (err) alert(err);
-            e.target.value = '';
-          }}
-        />
-        <button onClick={() => confirm('Put your furniture back in its default layout and remove added catalog pieces? (You can undo this.)') && st.resetLayout()} title="Reset this layout to the starting arrangement">
-          Reset
-        </button>
-      </div>
-    </header>
-  );
-}
+import { removeWithUndo } from './Overlay';
 
 // ── Collapsible pieces ───────────────────────────────────────────────────
 
@@ -187,10 +92,7 @@ function CatalogCard({ def, count }: { def: FurnitureDef; count: number }) {
     <button
       className={`card ${inPlan ? 'inplan' : ''}`}
       draggable
-      onDragStart={(e) => {
-        e.dataTransfer.setData(DRAG_MIME, def.id);
-        e.dataTransfer.effectAllowed = 'copy';
-      }}
+      onDragStart={(e) => startPieceDrag(e, { defId: def.id })}
       onClick={() => addToPlan(def.id)}
       title={def.owned && placedOwned ? 'Already in the plan: click to add another one, or drag it onto the plan' : 'Click to add, or drag it onto the plan'}
     >
@@ -286,7 +188,13 @@ function InPlan({ issues }: { issues: Issue[] }) {
     const iss = byId.get(uid);
     const d = dimsFor(def, dims, it);
     return (
-      <li key={uid} className={`${selection.includes(uid) ? 'sel' : ''} ${it.placed ? '' : 'unplaced'}`} onClick={(e) => (e.shiftKey ? st.toggleSelect(uid) : st.select([uid]))}>
+      <li
+        key={uid}
+        className={`${selection.includes(uid) ? 'sel' : ''} ${it.placed ? '' : 'unplaced'}`}
+        draggable={!it.placed}
+        onDragStart={(e) => startPieceDrag(e, { defId: it.def, uid })}
+        title={it.placed ? undefined : 'Drag onto the plan to place it, or click ＋'}
+        onClick={(e) => (e.shiftKey ? st.toggleSelect(uid) : st.select([uid]))}>
         <Thumb defId={def.id} size="s" />
         <span className="name">
           {def.name}
@@ -296,7 +204,7 @@ function InPlan({ issues }: { issues: Issue[] }) {
         </span>
         {iss && it.placed && <span className={`dot ${iss.some((i) => i.level === 'error') ? 'error' : 'warn'}`} title={iss.map((i) => i.text).join('\n')} />}
         {it.placed ? (
-          <button className="mini" title={def.owned && uid === def.id ? 'Take out of the plan (stays in your inventory)' : 'Delete this copy'} onClick={(e) => { e.stopPropagation(); st.removeItems([uid]); }}>
+          <button className="mini" title={def.owned && uid === def.id ? 'Take out of the plan (stays in your inventory)' : 'Delete this copy'} onClick={(e) => { e.stopPropagation(); removeWithUndo([uid]); }}>
             ✕
           </button>
         ) : (
@@ -310,6 +218,12 @@ function InPlan({ issues }: { issues: Issue[] }) {
   const order = APARTMENT.rooms.map((r) => r.name).concat('Elsewhere');
   return (
     <div className="inplan">
+      {placed.length === 0 && (
+        <div className="empty-note">
+          <b>Nothing placed yet</b>
+          <span>Drag your pieces from the list below, or anything from the catalog, onto the plan.</span>
+        </div>
+      )}
       {[...groups.entries()]
         .sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
         .map(([room, list]) => (
@@ -492,7 +406,7 @@ export function Inspector() {
             <input type="checkbox" checked={allOn} onChange={(e) => st.patchItems(Object.fromEntries(sel.map((id) => [id, { decor: e.target.checked }])), true)} /> Styled
           </label>
         )}
-        <button className="danger" onClick={() => st.removeItems(sel)}>Remove from plan</button>
+        <button className="danger" onClick={() => removeWithUndo(sel)}>Remove from plan</button>
         <p className="muted">Drag any of them to move the whole group.</p>
       </aside>
     );
@@ -628,7 +542,7 @@ export function Inspector() {
           </div>
           <div className="btnrow">
             <button onClick={() => st.duplicate([id])}>Duplicate</button>
-            <button className="danger-soft" onClick={() => st.removeItems([id])}>{def.owned && id === def.id ? 'Remove from plan' : 'Delete'}</button>
+            <button className="danger-soft" onClick={() => removeWithUndo([id])}>{def.owned && id === def.id ? 'Remove from plan' : 'Delete'}</button>
           </div>
         </>
       )}
@@ -663,42 +577,105 @@ function decorHint(def: FurnitureDef) {
 
 const fmtHour = (h: number) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
+const DOOR_IDS = APARTMENT.doors.map((d) => d.id);
+const BLIND_IDS = APARTMENT.windows.filter((w) => w.blinds).map((w) => `blinds-${w.id}`);
+const PRESETS = [
+  { label: 'Morning', h: 8 },
+  { label: 'Day', h: 13 },
+  { label: 'Dusk', h: 20.4 },
+  { label: 'Night', h: 22.5 },
+];
+
+/** A switch for a group of things that open and close (all doors, all curtains, the blinds). */
+function OpenSwitch({ label, open, total, onChange, hint }: { label: string; open: number; total: number; onChange: (open: boolean) => void; hint: string }) {
+  const all = open === total;
+  return (
+    <label className={`toggle scene-toggle ${open > 0 && !all ? 'mixed' : ''}`} title={hint}>
+      <input type="checkbox" checked={all} onChange={() => onChange(!all)} />
+      <span className="switch" />
+      <span>
+        {label}
+        <small className="muted">{all ? 'open' : open === 0 ? 'closed' : `${open} of ${total} open`}</small>
+      </span>
+    </label>
+  );
+}
+
 export function Toolbar3D() {
   const cam = useStore((s) => s.cam);
   const wallsCut = useStore((s) => s.wallsCut);
   const hour = useStore((s) => s.hour);
   const seated = useStore((s) => s.seated);
+  const doors = useStore((s) => s.doors);
   const items = useItems();
   const st = useStore.getState();
-  const curtains = Object.values(items).filter((it) => it.placed && FURNITURE_BY_ID[it.def]?.curtain);
-  const allOpen = curtains.length > 0 && curtains.every((c) => c.open);
+  const walking = cam === 'walk';
+  const sceneOpen = useStore((s) => !!s.collapsed['scene3d:open']);
+  const toggleScene = () => st.toggleCollapsed('scene3d:open');
+  const curtainIds = Object.entries(items).filter(([, it]) => it.placed && FURNITURE_BY_ID[it.def]?.curtain).map(([id]) => id);
+  const isOpen = (id: string) => doors[id] ?? defaultDoorOpen(id);
+  const one = walking ? 'or look at one and press E / click' : 'or click one in the view (double-click a curtain)';
   return (
     <div className="toolbar3d">
-      <div className="seg">
-        <button className={cam === 'orbit' ? 'on' : ''} onClick={() => st.setCam('orbit')}>Overview</button>
-        <button className={cam === 'walk' ? 'on' : ''} onClick={() => st.setCam('walk')}>Walk through</button>
+      <div className="cam-bar">
+        <div className="cam-mode" role="tablist" aria-label="Camera">
+          <button role="tab" aria-selected={!walking} className={!walking ? 'on' : ''} onClick={() => st.setCam('orbit')} title="Orbit around the apartment from above">
+            <span className="cm-icon">◎</span> Overview
+          </button>
+          <button role="tab" aria-selected={walking} className={walking ? 'on' : ''} onClick={() => st.setCam('walk')} title="Walk through at eye height">
+            <span className="cm-icon">⛶</span> Walk through
+          </button>
+        </div>
+        {walking ? (
+          <label className="toggle cam-opt" title="Toggle with C while walking">
+            <input type="checkbox" checked={seated} onChange={(e) => st.setSeated(e.target.checked)} />
+            <span className="switch" />
+            <span>Seated <kbd>C</kbd></span>
+          </label>
+        ) : (
+          <label className="toggle cam-opt">
+            <input type="checkbox" checked={wallsCut} onChange={(e) => st.setWallsCut(e.target.checked)} />
+            <span className="switch" />
+            <span>Cut-away walls</span>
+          </label>
+        )}
       </div>
-      {cam === 'orbit' ? (
-        <label className="check">
-          <input type="checkbox" checked={wallsCut} onChange={(e) => st.setWallsCut(e.target.checked)} /> Cut-away walls
-        </label>
-      ) : (
-        <label className="check">
-          <input type="checkbox" checked={seated} onChange={(e) => st.setSeated(e.target.checked)} /> Seated eye height (C)
-        </label>
-      )}
-      {curtains.length > 0 && (
-        <button className="curtains" onClick={() => st.setAllCurtains(!allOpen)} title="Open or close all curtains (or click one: double-click in the overview, click or E while walking)">
-          {allOpen ? 'Close curtains' : 'Open curtains'}
+
+      {!sceneOpen ? (
+        <button className="scene-pill" onClick={toggleScene} title="Show scene settings: doors, curtains, blinds, time of day">
+          <span className="sp-icon">{hour >= 6.5 && hour < 20 ? '☀' : '☾'}</span>
+          <b>{fmtHour(hour)}</b>
+          <span className="sp-label">Scene</span>
+          <span className="caret">▾</span>
         </button>
-      )}
-      <div className="time">
-        <span>{fmtHour(hour)}</span>
-        <input type="range" min={5} max={23.5} step={0.25} value={hour} onChange={(e) => st.setHour(+e.target.value)} title="Time of day, mid-April" />
-        <button onClick={() => st.setHour(13)}>Day</button>
-        <button onClick={() => st.setHour(20.4)}>Dusk</button>
-        <button onClick={() => st.setHour(22.5)}>Night</button>
+      ) : (
+      <div className="scene-card">
+        <button className="scene-head" onClick={toggleScene} title="Hide scene settings">
+          <span>Scene</span>
+          <span className="caret">▴</span>
+        </button>
+        <div className="scene-sec">
+          <span className="scene-cap">Open &amp; close</span>
+          <OpenSwitch label="Doors" open={DOOR_IDS.filter(isOpen).length} total={DOOR_IDS.length} onChange={(o) => st.setDoors(DOOR_IDS, o)} hint={`Open or close all doors, ${one}`} />
+          {curtainIds.length > 0 && (
+            <OpenSwitch label="Curtains" open={curtainIds.filter((id) => items[id].open).length} total={curtainIds.length} onChange={(o) => st.setAllCurtains(o)} hint={`Open or close all curtains, ${one}`} />
+          )}
+          {BLIND_IDS.length > 0 && <OpenSwitch label="Blinds" open={BLIND_IDS.filter(isOpen).length} total={BLIND_IDS.length} onChange={(o) => st.setDoors(BLIND_IDS, o)} hint={`Raise or lower the blinds, ${one}`} />}
+        </div>
+        <div className="scene-sec scene-time">
+          <span className="scene-cap">Time of day</span>
+          <b className="clock">{fmtHour(hour)}</b>
+          <input type="range" min={5} max={23.5} step={0.25} value={hour} onChange={(e) => st.setHour(+e.target.value)} title="Time of day, mid-April" />
+          <div className="seg small presets">
+            {PRESETS.map((p) => (
+              <button key={p.label} className={hour === p.h ? 'on' : ''} onClick={() => st.setHour(p.h)}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
+      )}
     </div>
   );
 }

@@ -25,6 +25,22 @@ Then open http://localhost:5173. Pushing to `main` builds and deploys the site t
 - **Colours and options:** catalog pieces such as rugs, chairs, lamp shades and plant pots have colour swatches. Options include the sofa footstool side, the TV unit's tall cabinet side, the bed headboard and see-through shelving.
 - **Styling:** most pieces have a *Styled* switch that adds books, plants, pillows, a monitor and so on (S toggles it for the selection).
 
+## Sharing designs (optional sign-in)
+With Firebase set up, signed-in users share the same layouts across devices. Without it the app only saves in the browser.
+
+One-time setup:
+1. Create a project at https://console.firebase.google.com (the free Spark plan is enough).
+2. **Authentication** → enable *Email/Password*. Under *Users*, add one user per person as `name@moveintool.example.com`; they sign in with just `name`.
+3. **Authentication** → *Settings* → *User actions*: turn off *Enable create (sign-up)*.
+4. **Firestore Database** → create it, then paste `firestore.rules` into *Rules* with your users' UIDs filled in.
+5. **Project settings** → *Your apps* → add a web app, and copy `apiKey`, `authDomain`, `projectId` and `appId` into `src/cloud/config.ts`.
+
+How syncing behaves:
+- Each layout syncs separately. If two people edit the same one at once, the last save wins.
+- On first sign-in, a local layout that differs from the shared one is kept as "… (this browser)".
+- Changes from someone else clear your undo history.
+- **Import** and deleting a layout also apply to everyone.
+
 ## Where things live
 - `src/model/apartment.ts`: walls, doors, windows, kitchen, radiators and so on, traced from the floorplan. Uses cm; x runs east, y runs south from the window wall.
 - `src/model/owned.ts`: your own furniture (dimensions, 3D shape, styling).

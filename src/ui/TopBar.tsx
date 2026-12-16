@@ -1,0 +1,260 @@
+import { useRef, useState } from 'react';
+import { useStore } from '../store';
+import { Account } from './Account';
+import { Menu, askText, openDialog, toast, toastUndo } from './Overlay';
+
+type Source = 'copy' | 'start' | 'empty';
+
+const placedCount = (id: string) => Object.values(useStore.getState().layouts[id].items).filter((i) => i.placed).length;
+
+/** Dialog for a new variant: a name and what it starts from (a copy, the starting arrangement or an empty room). */
+export function newVariantDialog(from: Source = 'copy') {
+  openDialog({ title: 'New variant', width: 440, body: (close) => <NewVariantForm initial={from} close={close} /> });
+}
+
+function NewVariantForm({ initial, close }: { initial: Source; close: () => void }) {
+  const s = useStore.getState();
+  const current = s.layouts[s.activeId].name;
+  const n = Object.keys(s.layouts).length + 1;
+  const [from, setFrom] = useState<Source>(initial);
+  const [name, setName] = useState(`Variant ${n}`);
+  const choices: { id: Source; icon: string; title: string; text: string }[] = [
+    { id: 'copy', icon: '⧉', title: `Copy of “${current}”`, text: 'Everything where it is now, to try changes on.' },
+    { id: 'start', icon: '⌂', title: 'Starting arrangement', text: 'Your furniture in its default spots.' },
+    { id: 'empty', icon: '▢', title: 'Empty room', text: 'Nothing placed. Your furniture waits in the “In this layout” list.' },
+  ];
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!name.trim()) return;
+        useStore.getState().newLayout(name.trim(), from);
+        close();
+        toast(`Created “${name.trim()}”`);
+      }}
+    >
+      <label className="field">
+        <span>Name</span>
+        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} />
+      </label>
+      <div className="field">
+        <span>Start from</span>
+        <div className="choices">
+          {choices.map((c) => (
+            <label key={c.id} className={`choice ${from === c.id ? 'on' : ''}`}>
+              <input type="radio" name="from" checked={from === c.id} onChange={() => setFrom(c.id)} />
+              <span className="choice-icon">{c.icon}</span>
+              <span>
+                <b>{c.title}</b>
+                <small>{c.text}</small>
+              </span>
+            </label>
+          ))}
+        </div>
+      </div>
+      <div className="dialog-actions">
+        <button type="button" onClick={close}>Cancel</button>
+        <button type="submit" className="primary" disabled={!name.trim()}>Create variant</button>
+      </div>
+    </form>
+  );
+}
+
+function VariantRow({ id, active, close }: { id: string; active: boolean; close: () => void }) {
+  const layout = useStore((s) => s.layouts[id]);
+  const many = useStore((s) => Object.keys(s.layouts).length > 1);
+  const [editing, setEditing] = useState(false);
+  const st = useStore.getState();
+  const commit = (v: string) => {
+    setEditing(false);
+    if (v.trim() && v.trim() !== layout.name) st.renameLayout(v.trim(), id);
+  };
+  return (
+    <div
+      className={`variant-row ${active ? 'on' : ''}`}
+      onClick={() => {
+        if (editing) return;
+        st.switchLayout(id);
+        close();
+      }}
+    >
+      <span className="tick">{active ? '✓' : ''}</span>
+      {editing ? (
+        <input
+          className="inline-edit"
+          autoFocus
+          defaultValue={layout.name}
+          onFocus={(e) => e.target.select()}
+          onClick={(e) => e.stopPropagation()}
+          onBlur={(e) => commit(e.target.value)}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter') commit((e.target as HTMLInputElement).value);
+            if (e.key === 'Escape') setEditing(false);
+          }}
+        />
+      ) : (
+        <span className="vname" title="Double-click to rename" onDoubleClick={(e) => { e.stopPropagation(); setEditing(true); }}>
+          {layout.name}
+          <small>{placedCount(id)} pieces</small>
+        </span>
+      )}
+      <span className="row-actions" onClick={(e) => e.stopPropagation()}>
+        <button className="mini" title="Rename" onClick={() => setEditing(true)}>✎</button>
+        <button
+          className="mini"
+          title="Duplicate"
+          onClick={() => {
+            st.switchLayout(id);
+            st.newLayout(`${layout.name} (copy)`, 'copy');
+            close();
+            toast(`Duplicated “${layout.name}”`);
+          }}
+        >
+          ⧉
+        </button>
+        <button
+          className="mini danger-soft"
+          title={many ? 'Delete' : 'The last variant can’t be deleted'}
+          disabled={!many}
+          onClick={() => {
+            st.deleteLayout(id);
+            toastUndo(`Deleted “${layout.name}”`);
+          }}
+        >
+          🗑
+        </button>
+      </span>
+    </div>
+  );
+}
+
+function VariantMenu() {
+  const ids = useStore((s) => Object.keys(s.layouts).join('|'));
+  const activeId = useStore((s) => s.activeId);
+  const name = useStore((s) => s.layouts[s.activeId].name);
+  return (
+    <Menu
+      className="variants"
+      trigger={(open, toggle) => (
+        <button className={`variant-trigger ${open ? 'on' : ''}`} onClick={toggle} title="Switch, rename or add layout variants">
+          <span className="vt-label">Variant</span>
+          <b>{name}</b>
+          <span className="caret">▾</span>
+        </button>
+      )}
+    >
+      {(close) => (
+        <>
+          <div className="menu-label">Layout variants</div>
+          <div className="variant-list">
+            {ids.split('|').map((id) => (
+              <VariantRow key={id} id={id} active={id === activeId} close={close} />
+            ))}
+          </div>
+          <div className="menu-sep" />
+          <button className="menu-item" onClick={() => { close(); newVariantDialog('copy'); }}>
+            <span className="mi-icon">＋</span> New variant…
+          </button>
+        </>
+      )}
+    </Menu>
+  );
+}
+
+export function TopBar() {
+  const view = useStore((s) => s.view);
+  const canUndo = useStore((s) => s.past.length > 0);
+  const canRedo = useStore((s) => s.future.length > 0);
+  const st = useStore.getState();
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const download = () => {
+    const blob = new Blob([st.exportData()], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `moveintool-layouts-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  return (
+    <header className="topbar">
+      <div className="brand">
+        <div className="logo">⌂</div>
+        <div>
+          <strong>MoveInTool</strong>
+          <span>1-bedroom apartment · top-floor corner</span>
+        </div>
+      </div>
+
+      <VariantMenu />
+
+      <div className="group">
+        <button className="icon" onClick={st.undo} disabled={!canUndo} title="Undo (Ctrl+Z)">↶</button>
+        <button className="icon" onClick={st.redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)">↷</button>
+      </div>
+
+      <div className="group seg">
+        {(['plan', 'split', '3d'] as const).map((v) => (
+          <button key={v} className={view === v ? 'on' : ''} onClick={() => st.setView(v)}>
+            {v === 'plan' ? '2D' : v === 'split' ? '2D + 3D' : '3D'}
+          </button>
+        ))}
+      </div>
+
+      <Account />
+
+      <Menu
+        align="right"
+        trigger={(open, toggle) => (
+          <button className={`icon more ${open ? 'on' : ''}`} onClick={toggle} title="More: export, import, reset">
+            ⋯
+          </button>
+        )}
+      >
+        {(close) => (
+          <>
+            <button className="menu-item" onClick={() => { close(); download(); }}>
+              <span className="mi-icon">⤓</span> Export all variants
+              <small>Save a JSON backup</small>
+            </button>
+            <button className="menu-item" onClick={() => { close(); fileRef.current?.click(); }}>
+              <span className="mi-icon">⤒</span> Import…
+              <small>Replace all variants from a backup</small>
+            </button>
+            <div className="menu-sep" />
+            <button className="menu-item" onClick={() => { close(); const cur = useStore.getState(); askText('Rename variant', { label: 'Name', value: cur.layouts[cur.activeId].name, onSubmit: (v) => cur.renameLayout(v) }); }}>
+              <span className="mi-icon">✎</span> Rename this variant…
+            </button>
+            <button
+              className="menu-item danger-soft"
+              onClick={() => {
+                close();
+                st.resetLayout();
+                toastUndo('Variant reset to the starting arrangement');
+              }}
+            >
+              <span className="mi-icon">↺</span> Reset this variant
+              <small>Back to the starting arrangement</small>
+            </button>
+          </>
+        )}
+      </Menu>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="application/json"
+        hidden
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (!f) return;
+          const err = st.importData(await f.text());
+          if (err) toast(err, { tone: 'error', ms: 6000 });
+          else toastUndo(`Imported ${Object.keys(useStore.getState().layouts).length} variants`);
+        }}
+      />
+    </header>
+  );
+}

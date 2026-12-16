@@ -9,6 +9,7 @@ import { APARTMENT } from '../model/apartment';
 import { placedItems, type Placed } from '../model/geometry';
 import type { Rect } from '../model/types';
 import { defaultDoorOpen, useItems, useStore } from '../store';
+import { DRAG_MIME, commitDrop, draggedPiece, dropSpot, type DropSpot, type PieceDrag } from '../plan/drop';
 import { ApartmentMesh } from './ApartmentMesh';
 import { skyAt, type SkyState } from './daylight';
 import { FurnitureMesh } from './FurnitureMesh';
@@ -201,6 +202,44 @@ function Walker({ placed }: { placed: Placed[] }) {
   return <PointerLockControls ref={ctrl} makeDefault selector="#walk-no-auto-lock" />;
 }
 
+/** The overview camera, kept so pieces dragged from the side panel can be dropped on the floor. */
+const camRef: { current: THREE.Camera | null } = { current: null };
+function CameraGrab() {
+  const { camera } = useThree();
+  useEffect(() => {
+    camRef.current = camera;
+    return () => {
+      if (camRef.current === camera) camRef.current = null;
+    };
+  }, [camera]);
+  return null;
+}
+
+/** Plan point (cm) on the floor under the cursor, or null when it points at the sky. */
+function floorAt(e: React.DragEvent): [number, number] | null {
+  const cam = camRef.current;
+  if (!cam) return null;
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(ndc, cam);
+  const hit = new THREE.Vector3();
+  if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit)) return null;
+  return [hit.x / M, hit.z / M];
+}
+
+/** Translucent footprint where a dragged piece would land. */
+function DropGhost({ spot }: { spot: DropSpot }) {
+  const { fp, dims, def } = spot.placed;
+  const color = spot.level === 'error' ? '#d93b3b' : spot.level === 'warn' ? '#e58a14' : '#2f7cf6';
+  return (
+    <mesh position={[fp.cx * M, (spot.elev + dims.h / 2) * M, fp.cy * M]} rotation={[0, (-fp.rot * Math.PI) / 180, 0]}>
+      {def.round ? <cylinderGeometry args={[(fp.w / 2) * M, (fp.w / 2) * M, dims.h * M, 32]} /> : <boxGeometry args={[fp.w * M, dims.h * M, fp.d * M]} />}
+      <meshBasicMaterial color={color} transparent opacity={0.35} depthWrite={false} />
+    </mesh>
+  );
+}
+
 function OrbitRig() {
   const { camera } = useThree();
   useEffect(() => {
@@ -223,6 +262,7 @@ export function Scene3D() {
   const cut = !walking && wallsCut;
   const [locked, setLocked] = useState(false);
   const walkHint = useStore((s) => s.walkHint);
+  const [ghost, setGhost] = useState<DropSpot | null>(null);
 
   useEffect(() => {
     const onChange = () => setLocked(!!document.pointerLockElement);
@@ -237,7 +277,34 @@ export function Scene3D() {
   };
 
   return (
-    <div className="scene3d">
+    <div
+      className="scene3d"
+      onDragOver={(e) => {
+        if (walking || !e.dataTransfer.types.includes(DRAG_MIME)) return;
+        const pt = floorAt(e);
+        const spot = pt && dropSpot(pt, e.altKey);
+        e.preventDefault();
+        e.dataTransfer.dropEffect = spot ? 'copy' : 'none';
+        setGhost((g) => (g && spot && g.x === spot.x && g.y === spot.y && g.level === spot.level ? g : spot));
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setGhost(null);
+      }}
+      onDrop={(e) => {
+        if (walking || !e.dataTransfer.types.includes(DRAG_MIME)) return;
+        e.preventDefault();
+        setGhost(null);
+        let piece: PieceDrag | null = draggedPiece();
+        try {
+          piece ??= JSON.parse(e.dataTransfer.getData(DRAG_MIME));
+        } catch {
+          /* not ours */
+        }
+        const pt = floorAt(e);
+        const spot = pt && dropSpot(pt, e.altKey, piece);
+        if (spot) commitDrop(spot);
+      }}
+    >
       <Canvas
         shadows="percentage"
         dpr={[1, 2]}
@@ -253,6 +320,8 @@ export function Scene3D() {
           <FurnitureMesh key={p.uid} placed={p} selected={selection.includes(p.uid) && !walking} night={sky.night} onSelect={walking ? undefined : onSelect} />
         ))}
         {walking ? <Walker placed={placed} /> : <OrbitRig />}
+        {!walking && <CameraGrab />}
+        {ghost && <DropGhost spot={ghost} />}
       </Canvas>
       {walking && locked && (
         <>

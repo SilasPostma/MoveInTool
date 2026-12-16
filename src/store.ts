@@ -55,8 +55,10 @@ type State = {
   switchLayout: (id: string) => void;
   /** 'copy' = this layout, 'start' = the starting arrangement, 'empty' = nothing placed */
   newLayout: (name: string, from: 'copy' | 'start' | 'empty') => void;
-  renameLayout: (name: string) => void;
-  deleteLayout: () => void;
+  /** rename a layout (the active one by default) */
+  renameLayout: (name: string, id?: string) => void;
+  /** delete a layout (the active one by default); the last one stays */
+  deleteLayout: (id?: string) => void;
   resetLayout: () => void;
   importData: (json: string) => string | null;
   exportData: () => string;
@@ -74,6 +76,8 @@ type State = {
   walkFrom: (x: number, y: number, yaw?: number) => void;
   setWalkHint: (h: string | null) => void;
   toggleDoor: (id: string) => void;
+  /** open or close several doors (or blinds: open = raised) at once */
+  setDoors: (ids: string[], open: boolean) => void;
   setAllCurtains: (open: boolean) => void;
   toggleCollapsed: (key: string) => void;
 };
@@ -88,7 +92,7 @@ const snap = (s: State): Snapshot => ({ layouts: s.layouts, dims: s.dims });
  * Bring a (possibly older) layout up to date: every one of your own pieces has an entry,
  * entries know which piece they are, and the separate footstool (v1) became an option of the sofa.
  */
-function complete(layout: Layout): Layout {
+export function complete(layout: Layout): Layout {
   const defaults = defaultItems();
   const items: Record<string, ItemState> = {};
   const src = { ...layout.items };
@@ -254,16 +258,20 @@ export const useStore = create<State>()(
         const items = from === 'copy' ? structuredClone(get().items()) : complete({ id, name, items: from === 'empty' ? {} : defaultItems() }).items;
         set((s) => ({ layouts: { ...s.layouts, [id]: { id, name, items } }, activeId: id, selection: [] }));
       },
-      renameLayout: (name) =>
-        set((s) => ({ layouts: { ...s.layouts, [s.activeId]: { ...s.layouts[s.activeId], name } } })),
-      deleteLayout: () => {
+      renameLayout: (name, id) =>
+        set((s) => {
+          const key = id ?? s.activeId;
+          return s.layouts[key] ? { layouts: { ...s.layouts, [key]: { ...s.layouts[key], name } } } : {};
+        }),
+      deleteLayout: (id) => {
         const s = get();
-        const ids = Object.keys(s.layouts);
-        if (ids.length <= 1) return;
+        const key = id ?? s.activeId;
+        if (Object.keys(s.layouts).length <= 1 || !s.layouts[key]) return;
         s.checkpoint();
         const layouts = { ...s.layouts };
-        delete layouts[s.activeId];
-        set({ layouts, activeId: Object.keys(layouts)[0], selection: [] });
+        delete layouts[key];
+        const activeId = key === s.activeId ? Object.keys(layouts)[0] : s.activeId;
+        set({ layouts, activeId, selection: key === s.activeId ? [] : s.selection });
       },
       resetLayout: () => {
         get().checkpoint();
@@ -313,6 +321,7 @@ export const useStore = create<State>()(
         if (get().walkHint !== walkHint) set({ walkHint });
       },
       toggleDoor: (id) => set((s) => ({ doors: { ...s.doors, [id]: !(s.doors[id] ?? defaultDoorOpen(id)) } })),
+      setDoors: (ids, open) => set((s) => ({ doors: { ...s.doors, ...Object.fromEntries(ids.map((id) => [id, open])) } })),
       setAllCurtains: (open) => {
         const items = get().items();
         const patches: Record<string, Partial<ItemState>> = {};

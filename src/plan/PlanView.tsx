@@ -16,6 +16,7 @@ import {
 } from '../model/geometry';
 import type { ItemState } from '../model/types';
 import { defaultDoorOpen, useItems, useStore } from '../store';
+import { DRAG_MIME, commitDrop, draggedPiece, dropSpot, type DropSpot } from './drop';
 
 type ViewTf = { scale: number; ox: number; oy: number };
 
@@ -28,7 +29,7 @@ const ptsAttr = (pts: Pt[]) => pts.map((p) => p.join(',')).join(' ');
 
 /** Where new pieces go when added from the catalog with a click: the centre of what the plan shows. */
 export const planViewport = { center: [180, 300] as Pt };
-export const DRAG_MIME = 'application/x-moveintool-piece';
+export { DRAG_MIME, startPieceDrag } from './drop';
 
 export function PlanView({ issues }: { issues: Issue[] }) {
   const items = useItems();
@@ -44,6 +45,7 @@ export function PlanView({ issues }: { issues: Issue[] }) {
   const [tf, setTf] = useState<ViewTf | null>(null);
   const drag = useRef<Drag | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [ghost, setGhost] = useState<DropSpot | null>(null);
 
   // Fit the apartment into view on first layout and when the panel size changes a lot.
   useLayoutEffect(() => {
@@ -220,20 +222,27 @@ export function PlanView({ issues }: { issues: Issue[] }) {
       className={`plan ${dragging ? 'dragging' : ''}`}
       ref={wrapRef}
       onDragOver={(e) => {
-        if (e.dataTransfer.types.includes(DRAG_MIME)) {
-          e.preventDefault();
-          e.dataTransfer.dropEffect = 'copy';
-        }
+        if (!e.dataTransfer.types.includes(DRAG_MIME)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        const spot = dropSpot(toPlanPt(e), e.altKey);
+        setGhost((g) => (g && spot && g.x === spot.x && g.y === spot.y && g.level === spot.level && g.piece === spot.piece ? g : spot));
+      }}
+      onDragLeave={(e) => {
+        if (!wrapRef.current?.contains(e.relatedTarget as Node)) setGhost(null);
       }}
       onDrop={(e) => {
-        const defId = e.dataTransfer.getData(DRAG_MIME);
-        const def = FURNITURE_BY_ID[defId];
-        if (!def) return;
+        if (!e.dataTransfer.types.includes(DRAG_MIME)) return;
         e.preventDefault();
-        const [x, y] = toPlanPt(e).map(round) as Pt;
-        const extra: Partial<ItemState> = {};
-        if (def.onSurface) extra.elev = surfaceUnder([x, y], placed, new Set());
-        useStore.getState().addItem(defId, x, y, extra);
+        let piece = draggedPiece();
+        try {
+          piece ??= JSON.parse(e.dataTransfer.getData(DRAG_MIME));
+        } catch {
+          /* not ours */
+        }
+        const spot = dropSpot(toPlanPt(e), e.altKey, piece);
+        setGhost(null);
+        if (spot) commitDrop(spot);
       }}
     >
       <svg
@@ -393,6 +402,18 @@ export function PlanView({ issues }: { issues: Issue[] }) {
             );
           })}
 
+          {/* where a piece dragged from the side panel would land */}
+          {ghost && (
+            <g className={`drop-ghost ${ghost.level}`}>
+              {ghost.placed.polys.map((poly, i) => (
+                <polygon key={i} points={ptsAttr(poly)} strokeWidth={2 * k} />
+              ))}
+              <text x={ghost.placed.fp.cx} y={ghost.placed.fp.cy} fontSize={fs} textAnchor="middle" dominantBaseline="middle">
+                {shortName(ghost.placed.def.name)}
+              </text>
+            </g>
+          )}
+
           {/* walls on top */}
           {A.walls.map((w) => (
             <rect key={w.id} x={w.x1} y={w.y1} width={w.x2 - w.x1} height={w.y2 - w.y1} className={w.exterior ? 'wall ext' : 'wall'} />
@@ -459,9 +480,15 @@ export function PlanView({ issues }: { issues: Issue[] }) {
           <text x={-30} y={-48} fontSize={fs} className="view-label">Station / view ↑</text>
         </g>
       </svg>
+      {placed.length === 0 && !ghost && (
+        <div className="plan-empty">
+          <b>This room is empty</b>
+          <span>Drag furniture from the panel on the left onto the plan</span>
+        </div>
+      )}
       <div className="plan-hud">
         <button onClick={fit} title="Fit to view">⤢ Fit</button>
-        <span>Drag to move · drop pieces from the catalog · ⟳ or R to rotate · Shift-click multi-select · Ctrl+D duplicate · Alt = no snap · double-click = walk here</span>
+        <span>Drag to move · drag pieces in from the catalog · ⟳ or R to rotate · Shift-click multi-select · Ctrl+D duplicate · Alt = no snap · double-click = walk here</span>
       </div>
     </div>
   );

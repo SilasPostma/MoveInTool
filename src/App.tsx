@@ -3,7 +3,9 @@ import { findIssues, placedItems } from './model/geometry';
 import { PlanView } from './plan/PlanView';
 import { useItems, useStore } from './store';
 import { Scene3D } from './three/Scene3D';
-import { Inspector, Sidebar, StatusBar, Toolbar3D, TopBar } from './ui/Panels';
+import { Inspector, Sidebar, StatusBar, Toolbar3D } from './ui/Panels';
+import { Overlays, removeWithUndo } from './ui/Overlay';
+import { TopBar } from './ui/TopBar';
 
 function useShortcuts() {
   useEffect(() => {
@@ -12,6 +14,7 @@ function useShortcuts() {
       const t = e.target as HTMLElement;
       const typing = t && (t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable || (t.tagName === 'INPUT' && !['checkbox', 'radio', 'range', 'button'].includes((t as HTMLInputElement).type)));
       if (typing) return;
+      if (document.querySelector('.scrim, .menu')) return; // a dialog or menu is open: its own keys only
       if (t?.tagName === 'INPUT' && (t as HTMLInputElement).type === 'range' && e.key.startsWith('Arrow')) return; // arrows move the slider
       if (document.pointerLockElement) return; // walking
       const s = useStore.getState();
@@ -69,7 +72,8 @@ function useShortcuts() {
           break;
         case 'Delete':
         case 'Backspace':
-          s.removeItems(sel);
+          e.preventDefault();
+          removeWithUndo(sel);
           break;
         case 's':
         case 'S': {
@@ -139,6 +143,7 @@ export function App() {
         <Inspector />
       </div>
       <StatusBar issues={issues} />
+      <Overlays />
     </div>
   );
 }
