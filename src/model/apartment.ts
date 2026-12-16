@@ -1,4 +1,6 @@
-import type { Apartment, Wall, WindowSpec } from './types';
+import type { Apartment, RoomVersion, Wall, WindowSpec } from './types';
+
+export type { RoomVersion };
 
 /*
  * A 1-bedroom apartment of about 47–49 m², on the top (10th) floor of a residential building.
@@ -100,8 +102,6 @@ export const APARTMENT: Apartment = {
 export const rectArea = (r: { x1: number; y1: number; x2: number; y2: number }) => ((r.x2 - r.x1) * (r.y2 - r.y1)) / 10000;
 
 // ── Room versions ─────────────────────────────────────────────────────────
-
-export type RoomVersion = 'standard' | 'three-windows';
 
 export const ROOM_VERSIONS: { id: RoomVersion; label: string; hint: string }[] = [
   { id: 'standard', label: 'Two windows', hint: 'Living room as drawn: the double window and the corner window' },

@@ -3,6 +3,7 @@ import { findIssues, placedItems } from './model/geometry';
 import { PlanView } from './plan/PlanView';
 import { useItems, useStore } from './store';
 import { Scene3D } from './three/Scene3D';
+import { applyRoom } from './model/apartment';
 import { Inspector, Sidebar, StatusBar, Toolbar3D } from './ui/Panels';
 import { Overlays, removeWithUndo } from './ui/Overlay';
 import { TopBar } from './ui/TopBar';
@@ -157,7 +158,9 @@ export function App() {
   const dims = useStore((s) => s.dims);
   const view = useStore((s) => s.view);
   const split = useStore((s) => s.split);
-  const room = useStore((s) => s.room);
+  // the active variant decides the walls and windows; set them before anything below draws them
+  const room = useStore((s) => s.layouts[s.activeId].room ?? 'standard');
+  applyRoom(room);
   const stage = useRef<HTMLDivElement>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const issues = useMemo(() => findIssues(placedItems(items, dims)), [items, dims, room]);

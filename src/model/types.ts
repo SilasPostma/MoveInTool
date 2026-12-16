@@ -168,9 +168,14 @@ export type ItemState = {
   opts?: Opts;
 };
 
+/** Versions of the apartment itself: as drawn, or with a third living room window section. */
+export type RoomVersion = 'standard' | 'three-windows';
+
 export type Layout = {
   id: string;
   name: string;
   items: Record<string, ItemState>;
   note?: string;
+  /** which version of the apartment this variant is planned in; 'standard' when left out */
+  room?: RoomVersion;
 };

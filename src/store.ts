@@ -3,7 +3,7 @@ import { lockedBy, refuseEdit } from './cloud/account';
 import { persist } from 'zustand/middleware';
 import { DEFAULT_DIMS, DEFAULT_ITEMS, defaultItems, defaultLayouts } from './model/defaultLayout';
 import { FURNITURE, FURNITURE_BY_ID } from './model/furniture';
-import { applyRoom, type RoomVersion } from './model/apartment';
+import type { RoomVersion } from './model/apartment';
 import type { Dims, ItemState, Layout } from './model/types';
 
 type Snapshot = { layouts: Record<string, Layout>; dims: Record<string, Dims> };
@@ -23,8 +23,6 @@ type State = {
   seated: boolean;
   /** share of the width the plan gets in the 2D + 3D view, in % */
   split: number;
-  /** which version of the apartment is shown (e.g. a third living room window) */
-  room: RoomVersion;
   walkStart: { x: number; y: number; yaw: number } | null;
   /** what the walker looks at and can open/close with E (shown as a hint) */
   walkHint: string | null;
@@ -79,6 +77,7 @@ type State = {
   setHour: (h: number) => void;
   setSeated: (v: boolean) => void;
   setSplit: (pct: number) => void;
+  /** the apartment version of the active variant (two or three living room windows) */
   setRoom: (v: RoomVersion) => void;
   walkFrom: (x: number, y: number, yaw?: number) => void;
   setWalkHint: (h: string | null) => void;
@@ -155,7 +154,6 @@ export const useStore = create<State>()(
       hour: 13,
       seated: false,
       split: 50,
-      room: 'standard',
       walkStart: null,
       walkHint: null,
       doors: {},
@@ -277,7 +275,9 @@ export const useStore = create<State>()(
         const id = `l${Date.now().toString(36)}`;
         // empty: your own pieces all wait in the "In this layout" list, unplaced
         const items = from === 'copy' ? structuredClone(get().items()) : complete({ id, name, items: from === 'empty' ? {} : defaultItems() }).items;
-        set((s) => ({ layouts: { ...s.layouts, [id]: { id, name, items } }, activeId: id, selection: [] }));
+        // a new variant is planned in the same version of the apartment as the one you were looking at
+        const room = get().layouts[get().activeId]?.room;
+        set((s) => ({ layouts: { ...s.layouts, [id]: { id, name, items, ...(room ? { room } : {}) } }, activeId: id, selection: [] }));
       },
       renameLayout: (name, id) =>
         set((s) => {
@@ -346,8 +346,10 @@ export const useStore = create<State>()(
       setSeated: (seated) => set({ seated }),
       setSplit: (split) => set({ split }),
       setRoom: (room) => {
-        applyRoom(room);
-        set({ room });
+        const s = get();
+        if (refuseEdit(s.activeId) || (s.layouts[s.activeId].room ?? 'standard') === room) return;
+        remember();
+        set((st) => ({ layouts: { ...st.layouts, [st.activeId]: { ...st.layouts[st.activeId], room: room === 'standard' ? undefined : room } } }));
       },
       walkFrom: (x, y, yaw = 0) => set((s) => ({ walkStart: { x, y, yaw }, cam: 'walk', view: s.view === 'plan' ? 'split' : s.view })),
       setWalkHint: (walkHint) => {
@@ -368,14 +370,13 @@ export const useStore = create<State>()(
       name: 'moveintool-v1',
       version: 2,
       migrate: (p) => p as State,
-      partialize: (s) => ({ doors: s.doors, collapsed: s.collapsed, showDecor: s.showDecor, layouts: s.layouts, activeId: s.activeId, dims: s.dims, view: s.view, hour: s.hour, wallsCut: s.wallsCut, split: s.split, room: s.room }),
+      partialize: (s) => ({ doors: s.doors, collapsed: s.collapsed, showDecor: s.showDecor, layouts: s.layouts, activeId: s.activeId, dims: s.dims, view: s.view, hour: s.hour, wallsCut: s.wallsCut, split: s.split, }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>;
         const layouts: Record<string, Layout> = {};
         // the single default used to be called 'Starting layout'
         for (const [id, l] of Object.entries(p.layouts ?? current.layouts)) layouts[id] = complete(id === 'default' && l.name === 'Starting layout' ? { ...l, name: 'Variant 1' } : l);
         const activeId = p.activeId && layouts[p.activeId] ? p.activeId : Object.keys(layouts)[0];
-        applyRoom(p.room ?? current.room);
         return { ...current, ...p, layouts, activeId };
       },
     },

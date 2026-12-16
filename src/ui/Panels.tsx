@@ -7,6 +7,7 @@ import { planViewport, startPieceDrag } from '../plan/PlanView';
 import { defaultDoorOpen, useItems, useStore } from '../store';
 import { useThumb } from '../three/thumbnails';
 import { removeWithUndo } from './Overlay';
+import { lockedBy, useCloud } from '../cloud/account';
 
 // ── Collapsible pieces ───────────────────────────────────────────────────
 
@@ -600,7 +601,9 @@ export function Toolbar3D() {
   const seated = useStore((s) => s.seated);
   const doors = useStore((s) => s.doors);
   const showDecor = useStore((s) => s.showDecor);
-  const room = useStore((s) => s.room);
+  const room = useStore((s) => s.layouts[s.activeId].room ?? 'standard');
+  const activeId = useStore((s) => s.activeId);
+  const locked = useCloud((s) => !!lockedBy(activeId, s));
   const BLIND_IDS = blindIds();
   const items = useItems();
   const st = useStore.getState();
@@ -672,10 +675,10 @@ export function Toolbar3D() {
           </label>
         </div>
         <div className="scene-sec">
-          <span className="scene-cap">Room version</span>
+          <span className="scene-cap" title="Saved with this variant">Windows in this variant</span>
           <div className="seg small presets">
             {ROOM_VERSIONS.map((v) => (
-              <button key={v.id} className={room === v.id ? 'on' : ''} title={v.hint} onClick={() => st.setRoom(v.id)}>
+              <button key={v.id} className={room === v.id ? 'on' : ''} title={locked ? 'Only the owner can change this variant' : v.hint} disabled={locked && room !== v.id} onClick={() => st.setRoom(v.id)}>
                 {v.label}
               </button>
             ))}
