@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { loadSync, useCloud } from '../cloud/account';
+import { loadSync, personName, useCloud } from '../cloud/account';
 import { cloudEnabled } from '../cloud/config';
 
 /** Nothing of the app is shown until someone is signed in. */
@@ -46,8 +46,19 @@ export function Account() {
   if (!user) return null;
   return (
     <div className="group">
-      <span className="muted">{user}</span>
-      <button onClick={async () => (await loadSync()).logout()}>Sign out</button>
+      <NameTag user={user} />
     </div>
+  );
+}
+
+/** A person's first name as a small tag; other people get a heart, your own name doesn't. */
+export function NameTag({ user }: { user: string | null | undefined }) {
+  const me = useCloud((s) => s.user);
+  const other = !!user && user !== me;
+  return (
+    <span className={`name-tag ${other ? '' : 'mine'}`} title={user ?? undefined}>
+      {other && <span className="heart">❤️</span>}
+      {personName(user)}
+    </span>
   );
 }

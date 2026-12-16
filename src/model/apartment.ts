@@ -1,4 +1,4 @@
-import type { Apartment } from './types';
+import type { Apartment, Wall, WindowSpec } from './types';
 
 /*
  * A 1-bedroom apartment of about 47–49 m², on the top (10th) floor of a residential building.
@@ -98,3 +98,31 @@ export const APARTMENT: Apartment = {
 };
 
 export const rectArea = (r: { x1: number; y1: number; x2: number; y2: number }) => ((r.x2 - r.x1) * (r.y2 - r.y1)) / 10000;
+
+// ── Room versions ─────────────────────────────────────────────────────────
+
+export type RoomVersion = 'standard' | 'three-windows';
+
+export const ROOM_VERSIONS: { id: RoomVersion; label: string; hint: string }[] = [
+  { id: 'standard', label: 'Two windows', hint: 'Living room as drawn: the double window and the corner window' },
+  { id: 'three-windows', label: 'Three windows', hint: 'An extra window section to the right of the living room window' },
+];
+
+const STANDARD = { walls: APARTMENT.walls, windows: APARTMENT.windows };
+
+/** The north facade wall right of the living room window, and the extra section that replaces part of it. */
+const EXTRA_X2 = 307; // one more column as wide as those of the double window (≈ 88 cm)
+const THREE_WINDOWS = {
+  walls: STANDARD.walls.map((w): Wall => (w.id === 'n2' ? { ...w, x1: EXTRA_X2 } : w)),
+  windows: [
+    ...STANDARD.windows,
+    { id: 'win-living-3', room: 'living', wall: 'n', x1: 219, x2: EXTRA_X2, y1: -30, y2: 0, sill: 5, top: 235, transom: 80, sash: 'right', single: true } satisfies WindowSpec,
+  ],
+};
+
+/** Switch the apartment to another version (the walls and windows are swapped in place). */
+export function applyRoom(v: RoomVersion) {
+  const src = v === 'three-windows' ? THREE_WINDOWS : STANDARD;
+  APARTMENT.walls = src.walls;
+  APARTMENT.windows = src.windows;
+}

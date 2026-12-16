@@ -156,16 +156,22 @@ function Walker({ placed }: { placed: Placed[] }) {
   }, [seated, camera]);
 
   useEffect(() => {
+    // the keys only walk once the view has been clicked (pointer locked); before that they belong to the rest of the app
     const down = (e: KeyboardEvent) => {
-      keys.current[e.code] = true;
       if (!document.pointerLockElement) return;
+      keys.current[e.code] = true;
       if (e.code === 'KeyC') useStore.getState().setSeated(!useStore.getState().seated);
       if (e.code === 'KeyE' || e.code === 'KeyF') target()?.toggle();
     };
     const up = (e: KeyboardEvent) => (keys.current[e.code] = false);
+    const release = () => {
+      if (!document.pointerLockElement) keys.current = {};
+    };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
+    document.addEventListener('pointerlockchange', release);
     return () => {
+      document.removeEventListener('pointerlockchange', release);
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
       useStore.getState().setWalkHint(null);
@@ -177,6 +183,7 @@ function Walker({ placed }: { placed: Placed[] }) {
       lastHint.current = state.clock.elapsedTime;
       useStore.getState().setWalkHint(document.pointerLockElement ? (target()?.label ?? null) : null);
     }
+    if (!document.pointerLockElement) return;
     const k = keys.current;
     const fwd = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
     const side = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
@@ -336,7 +343,7 @@ export function Scene3D() {
       {walking && !locked && (
         <div className="walk-overlay">
           <button className="primary" onClick={() => walkLock.current?.()}>
-            Click to look around
+            Click to walk around
           </button>
           <p>
             <b>W A S D</b> or arrows to walk · <b>Shift</b> to go faster · <b>C</b> to sit/stand · <b>E</b> or click to open/close doors and curtains · <b>Esc</b> to release the mouse

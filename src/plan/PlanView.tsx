@@ -35,7 +35,6 @@ export function PlanView({ issues }: { issues: Issue[] }) {
   const items = useItems();
   const dimsOverride = useStore((s) => s.dims);
   const selection = useStore((s) => s.selection);
-  const showClearances = useStore((s) => s.showClearances);
   const doors = useStore((s) => s.doors);
   const { select, toggleSelect, patchItems, checkpoint } = useStore.getState();
 
@@ -206,7 +205,7 @@ export function PlanView({ issues }: { issues: Issue[] }) {
   const single = selection.length === 1 ? placed.find((p) => p.uid === selection[0]) : undefined;
   const selPlaced = placed.filter((p) => selection.includes(p.uid));
   let gapLines: ReturnType<typeof gaps> = [];
-  if (showClearances && selPlaced.length > 0) {
+  if (selPlaced.length > 0) {
     const box = polyBounds(selPlaced.flatMap((p) => p.polys.flat()));
     const z1 = Math.min(...selPlaced.map((p) => p.z1));
     const z2 = Math.max(...selPlaced.map((p) => p.z2));

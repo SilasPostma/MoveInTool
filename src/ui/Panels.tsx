@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { APARTMENT } from '../model/apartment';
+import { APARTMENT, ROOM_VERSIONS } from '../model/apartment';
 import { CATEGORIES, FURNITURE, FURNITURE_BY_ID, dimsFor, optsFor } from '../model/furniture';
 import { findIssues, placeOne, placedItems, polyBounds, surfaceUnder, type Issue } from '../model/geometry';
 import type { Category, Dims, FurnitureDef, ItemState } from '../model/types';
@@ -265,8 +265,6 @@ export function Sidebar({ issues }: { issues: Issue[] }) {
 export function StatusBar({ issues }: { issues: Issue[] }) {
   const [open, setOpen] = useState(false);
   const items = useItems();
-  const showClearances = useStore((s) => s.showClearances);
-  const showDecor = useStore((s) => s.showDecor);
   const st = useStore.getState();
   const unique = [...new Map(issues.map((i) => [i.text, i])).values()];
   const errors = unique.filter((i) => i.level === 'error').length;
@@ -282,12 +280,6 @@ export function StatusBar({ issues }: { issues: Issue[] }) {
         {placed.length} pieces · {placed.length - ideas} mine{ideas ? ` · ${ideas} from catalog` : ''}
       </span>
       <span className="spacer" />
-      <label className="check">
-        <input type="checkbox" checked={showDecor} onChange={(e) => st.setShowDecor(e.target.checked)} /> Show styling (books, plants, pillows)
-      </label>
-      <label className="check">
-        <input type="checkbox" checked={showClearances} onChange={(e) => st.setShowClearances(e.target.checked)} /> Distances
-      </label>
       {open && (
         <div className="checks-pop" onMouseLeave={() => setOpen(false)}>
           {unique.length === 0 ? (
@@ -578,7 +570,7 @@ function decorHint(def: FurnitureDef) {
 const fmtHour = (h: number) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
 const DOOR_IDS = APARTMENT.doors.map((d) => d.id);
-const BLIND_IDS = APARTMENT.windows.filter((w) => w.blinds).map((w) => `blinds-${w.id}`);
+const blindIds = () => APARTMENT.windows.filter((w) => w.blinds).map((w) => `blinds-${w.id}`);
 const PRESETS = [
   { label: 'Morning', h: 8 },
   { label: 'Day', h: 13 },
@@ -607,6 +599,9 @@ export function Toolbar3D() {
   const hour = useStore((s) => s.hour);
   const seated = useStore((s) => s.seated);
   const doors = useStore((s) => s.doors);
+  const showDecor = useStore((s) => s.showDecor);
+  const room = useStore((s) => s.room);
+  const BLIND_IDS = blindIds();
   const items = useItems();
   const st = useStore.getState();
   const walking = cam === 'walk';
@@ -626,19 +621,6 @@ export function Toolbar3D() {
             <span className="cm-icon">⛶</span> Walk through
           </button>
         </div>
-        {walking ? (
-          <label className="toggle cam-opt" title="Toggle with C while walking">
-            <input type="checkbox" checked={seated} onChange={(e) => st.setSeated(e.target.checked)} />
-            <span className="switch" />
-            <span>Seated <kbd>C</kbd></span>
-          </label>
-        ) : (
-          <label className="toggle cam-opt">
-            <input type="checkbox" checked={wallsCut} onChange={(e) => st.setWallsCut(e.target.checked)} />
-            <span className="switch" />
-            <span>Cut-away walls</span>
-          </label>
-        )}
       </div>
 
       {!sceneOpen ? (
@@ -661,6 +643,43 @@ export function Toolbar3D() {
             <OpenSwitch label="Curtains" open={curtainIds.filter((id) => items[id].open).length} total={curtainIds.length} onChange={(o) => st.setAllCurtains(o)} hint={`Open or close all curtains, ${one}`} />
           )}
           {BLIND_IDS.length > 0 && <OpenSwitch label="Blinds" open={BLIND_IDS.filter(isOpen).length} total={BLIND_IDS.length} onChange={(o) => st.setDoors(BLIND_IDS, o)} hint={`Raise or lower the blinds, ${one}`} />}
+        </div>
+        <div className="scene-sec">
+          <span className="scene-cap">View</span>
+          <label className="toggle scene-toggle" title="Low walls and no ceiling in the overview (walking always shows full walls)">
+            <input type="checkbox" checked={wallsCut} onChange={(e) => st.setWallsCut(e.target.checked)} />
+            <span className="switch" />
+            <span>
+              Cut-away walls
+              <small className="muted">overview only</small>
+            </span>
+          </label>
+          <label className="toggle scene-toggle" title="Books, plants, pillows and other accessories on the furniture">
+            <input type="checkbox" checked={showDecor} onChange={(e) => st.setShowDecor(e.target.checked)} />
+            <span className="switch" />
+            <span>
+              Show styling
+              <small className="muted">books, plants, pillows</small>
+            </span>
+          </label>
+          <label className="toggle scene-toggle" title="Eye height while walking through (toggle with C)">
+            <input type="checkbox" checked={seated} onChange={(e) => st.setSeated(e.target.checked)} />
+            <span className="switch" />
+            <span>
+              Seated <kbd>C</kbd>
+              <small className="muted">eye height when walking</small>
+            </span>
+          </label>
+        </div>
+        <div className="scene-sec">
+          <span className="scene-cap">Room version</span>
+          <div className="seg small presets">
+            {ROOM_VERSIONS.map((v) => (
+              <button key={v.id} className={room === v.id ? 'on' : ''} title={v.hint} onClick={() => st.setRoom(v.id)}>
+                {v.label}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="scene-sec scene-time">
           <span className="scene-cap">Time of day</span>

@@ -3,6 +3,7 @@ import { lockedBy, refuseEdit } from './cloud/account';
 import { persist } from 'zustand/middleware';
 import { DEFAULT_DIMS, DEFAULT_ITEMS, defaultItems, defaultLayouts } from './model/defaultLayout';
 import { FURNITURE, FURNITURE_BY_ID } from './model/furniture';
+import { applyRoom, type RoomVersion } from './model/apartment';
 import type { Dims, ItemState, Layout } from './model/types';
 
 type Snapshot = { layouts: Record<string, Layout>; dims: Record<string, Dims> };
@@ -20,7 +21,10 @@ type State = {
   wallsCut: boolean;
   hour: number;
   seated: boolean;
-  showClearances: boolean;
+  /** share of the width the plan gets in the 2D + 3D view, in % */
+  split: number;
+  /** which version of the apartment is shown (e.g. a third living room window) */
+  room: RoomVersion;
   walkStart: { x: number; y: number; yaw: number } | null;
   /** what the walker looks at and can open/close with E (shown as a hint) */
   walkHint: string | null;
@@ -74,7 +78,8 @@ type State = {
   setWallsCut: (v: boolean) => void;
   setHour: (h: number) => void;
   setSeated: (v: boolean) => void;
-  setShowClearances: (v: boolean) => void;
+  setSplit: (pct: number) => void;
+  setRoom: (v: RoomVersion) => void;
   walkFrom: (x: number, y: number, yaw?: number) => void;
   setWalkHint: (h: string | null) => void;
   toggleDoor: (id: string) => void;
@@ -149,7 +154,8 @@ export const useStore = create<State>()(
       wallsCut: true,
       hour: 13,
       seated: false,
-      showClearances: true,
+      split: 50,
+      room: 'standard',
       walkStart: null,
       walkHint: null,
       doors: {},
@@ -338,7 +344,11 @@ export const useStore = create<State>()(
       setWallsCut: (wallsCut) => set({ wallsCut }),
       setHour: (hour) => set({ hour }),
       setSeated: (seated) => set({ seated }),
-      setShowClearances: (showClearances) => set({ showClearances }),
+      setSplit: (split) => set({ split }),
+      setRoom: (room) => {
+        applyRoom(room);
+        set({ room });
+      },
       walkFrom: (x, y, yaw = 0) => set((s) => ({ walkStart: { x, y, yaw }, cam: 'walk', view: s.view === 'plan' ? 'split' : s.view })),
       setWalkHint: (walkHint) => {
         if (get().walkHint !== walkHint) set({ walkHint });
@@ -358,13 +368,14 @@ export const useStore = create<State>()(
       name: 'moveintool-v1',
       version: 2,
       migrate: (p) => p as State,
-      partialize: (s) => ({ doors: s.doors, collapsed: s.collapsed, showDecor: s.showDecor, layouts: s.layouts, activeId: s.activeId, dims: s.dims, view: s.view, hour: s.hour, wallsCut: s.wallsCut, showClearances: s.showClearances }),
+      partialize: (s) => ({ doors: s.doors, collapsed: s.collapsed, showDecor: s.showDecor, layouts: s.layouts, activeId: s.activeId, dims: s.dims, view: s.view, hour: s.hour, wallsCut: s.wallsCut, split: s.split, room: s.room }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>;
         const layouts: Record<string, Layout> = {};
         // the single default used to be called 'Starting layout'
         for (const [id, l] of Object.entries(p.layouts ?? current.layouts)) layouts[id] = complete(id === 'default' && l.name === 'Starting layout' ? { ...l, name: 'Variant 1' } : l);
         const activeId = p.activeId && layouts[p.activeId] ? p.activeId : Object.keys(layouts)[0];
+        applyRoom(p.room ?? current.room);
         return { ...current, ...p, layouts, activeId };
       },
     },

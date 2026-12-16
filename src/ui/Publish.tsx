@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { loadSync, lockedBy, useCloud } from '../cloud/account';
+import { loadSync, lockedBy, personName, useCloud } from '../cloud/account';
 import { encodeLayout } from '../cloud/encode';
 import { useStore } from '../store';
 import { openDialog, toast, toastUndo } from './Overlay';
@@ -15,11 +15,10 @@ export function useVariantInfo(id: string) {
   if (signedIn && loaded) {
     if (!published) label = 'not published';
     else {
-      label = `by ${published.author ?? 'unknown'}`;
-      if (changed) label += published.newer ? ' · newer version published' : ' · unpublished changes';
+      if (changed) label = published.newer ? 'newer version published' : 'unpublished changes';
     }
   }
-  return { layout, published, changed, signedIn, loaded, label };
+  return { layout, published, changed, signedIn, loaded, label, author: signedIn && loaded && published ? published.author : undefined };
 }
 
 const failed = (what: string) => (e: unknown) => {
@@ -71,7 +70,7 @@ export function PublishButton() {
       title: 'Overwrite published design?',
       body: (close) => (
         <TickForm
-          text={`“${layout.name}” is already published by ${published.author ?? 'unknown'}${published.newer ? ', and a newer version was published than the one you started from' : ''}. Publishing replaces it for everyone.`}
+          text={`“${layout.name}” is already published by ${personName(published.author)}${published.newer ? ', and a newer version was published than the one you started from' : ''}. Publishing replaces it for everyone.`}
           tick="Yes, overwrite the published design"
           confirm="Overwrite"
           close={close}
@@ -115,7 +114,7 @@ export function deleteVariant(id: string) {
     title: 'Delete published design?',
     body: (close) => (
       <TickForm
-        text={`“${name}” is published by ${published.author ?? 'unknown'}. Deleting it removes it for everyone.`}
+        text={`“${name}” is published by ${personName(published.author)}. Deleting it removes it for everyone.`}
         tick="Yes, delete it for everyone"
         confirm="Delete"
         close={close}

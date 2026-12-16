@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
 import { useStore } from '../store';
-import { Account } from './Account';
-import { Menu, askText, openDialog, toast, toastUndo } from './Overlay';
+import { Account, NameTag } from './Account';
+import { Menu, openDialog, toast, toastUndo } from './Overlay';
 import { NotesButton, PublishButton, deleteVariant, duplicateVariant, useVariantInfo } from './Publish';
-import { lockedBy, useCloud } from '../cloud/account';
+import { loadSync, lockedBy, useCloud } from '../cloud/account';
 
 type Source = 'copy' | 'start' | 'empty';
 
@@ -67,7 +67,7 @@ function VariantRow({ id, active, close }: { id: string; active: boolean; close:
   const many = useStore((s) => Object.keys(s.layouts).length > 1);
   const [editing, setEditing] = useState(false);
   const st = useStore.getState();
-  const { label } = useVariantInfo(id);
+  const { label, author } = useVariantInfo(id);
   const locked = useCloud((s) => !!lockedBy(id, s));
   const commit = (v: string) => {
     setEditing(false);
@@ -102,6 +102,7 @@ function VariantRow({ id, active, close }: { id: string; active: boolean; close:
           {layout.name}
           <small>
             {placedCount(id)} pieces{label && ` · ${label}`}
+            {author && <NameTag user={author} />}
           </small>
           {layout.note && <small className="vnote">{layout.note}</small>}
         </span>
@@ -138,7 +139,7 @@ function VariantMenu() {
   const ids = useStore((s) => Object.keys(s.layouts).join('|'));
   const activeId = useStore((s) => s.activeId);
   const name = useStore((s) => s.layouts[s.activeId].name);
-  const { label } = useVariantInfo(activeId);
+  const { label, author } = useVariantInfo(activeId);
   return (
     <Menu
       className="variants"
@@ -146,6 +147,7 @@ function VariantMenu() {
         <button className={`variant-trigger ${open ? 'on' : ''}`} onClick={toggle} title="Switch, rename or add layout variants">
           <span className="vt-label">Variant</span>
           <b>{name}</b>
+          {author && <NameTag user={author} />}
           {label && <span className="vt-author">{label}</span>}
           <span className="caret">▾</span>
         </button>
@@ -173,6 +175,7 @@ export function TopBar() {
   const view = useStore((s) => s.view);
   const activeId = useStore((s) => s.activeId);
   const locked = useCloud((s) => !!lockedBy(activeId, s));
+  const user = useCloud((s) => s.user);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
   const st = useStore.getState();
@@ -266,9 +269,6 @@ export function TopBar() {
               <small>GLB file, low walls, no ceiling</small>
             </button>
             <div className="menu-sep" />
-            <button className="menu-item" disabled={locked} onClick={() => { close(); const cur = useStore.getState(); askText('Rename variant', { label: 'Name', value: cur.layouts[cur.activeId].name, onSubmit: (v) => cur.renameLayout(v) }); }}>
-              <span className="mi-icon">✎</span> Rename this variant…
-            </button>
             <button
               className="menu-item danger-soft"
               disabled={locked}
@@ -281,6 +281,15 @@ export function TopBar() {
               <span className="mi-icon">↺</span> Reset this variant
               <small>Back to the starting arrangement</small>
             </button>
+            {user && (
+              <>
+                <div className="menu-sep" />
+                <button className="menu-item" onClick={async () => { close(); (await loadSync()).logout(); }}>
+                  <span className="mi-icon">⏻</span> Sign out
+                  <small>Signed in as {user}</small>
+                </button>
+              </>
+            )}
           </>
         )}
       </Menu>

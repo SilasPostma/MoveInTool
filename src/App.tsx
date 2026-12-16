@@ -1,4 +1,4 @@
-import { Component, useEffect, useMemo, type ReactNode } from 'react';
+import { Component, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { findIssues, placedItems } from './model/geometry';
 import { PlanView } from './plan/PlanView';
 import { useItems, useStore } from './store';
@@ -118,21 +118,60 @@ class Guard3D extends Component<{ children: ReactNode }, { error: string | null 
   }
 }
 
+/** The bar between the plan and the 3D view: drag it to share the space differently, double-click to even it out. */
+function Splitter({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
+  const st = useStore.getState();
+  return (
+    <div
+      className="splitter"
+      role="separator"
+      aria-orientation="vertical"
+      title="Drag to resize · double-click to reset"
+      onDoubleClick={() => st.setSplit(50)}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        const el = e.currentTarget;
+        el.setPointerCapture(e.pointerId);
+        el.classList.add('on');
+        const move = (ev: PointerEvent) => {
+          const r = stage.current?.getBoundingClientRect();
+          if (r) st.setSplit(Math.min(85, Math.max(15, ((ev.clientX - r.left) / r.width) * 100)));
+        };
+        const up = () => {
+          el.classList.remove('on');
+          el.removeEventListener('pointermove', move);
+          el.removeEventListener('pointerup', up);
+          el.removeEventListener('pointercancel', up);
+        };
+        el.addEventListener('pointermove', move);
+        el.addEventListener('pointerup', up);
+        el.addEventListener('pointercancel', up);
+      }}
+    />
+  );
+}
+
 export function App() {
   useShortcuts();
   const items = useItems();
   const dims = useStore((s) => s.dims);
   const view = useStore((s) => s.view);
-  const issues = useMemo(() => findIssues(placedItems(items, dims)), [items, dims]);
+  const split = useStore((s) => s.split);
+  const room = useStore((s) => s.room);
+  const stage = useRef<HTMLDivElement>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const issues = useMemo(() => findIssues(placedItems(items, dims)), [items, dims, room]);
 
   return (
     <div className="app">
       <TopBar />
       <LockBanner />
-      <div className="main">
+      {/* the room version changes the walls and windows: build everything that depends on them anew */}
+      <div className="main" key={room}>
         <Sidebar issues={issues} />
-        <div className={`stage view-${view}`}>
+        <div className={`stage view-${view}`} ref={stage} style={{ '--split': `${split}%` } as React.CSSProperties}>
           {view !== '3d' && <PlanView issues={issues} />}
+          {view === 'split' && <Splitter stage={stage} />}
           {view !== 'plan' && (
             <div className="pane3d">
               <Guard3D>
