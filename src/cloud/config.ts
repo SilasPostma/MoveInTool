@@ -4,10 +4,10 @@
  * While they are empty the app works as before and shows no sign-in button.
  */
 export const firebaseConfig = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  appId: '',
+  apiKey: 'AIzaSyBdx3atGq0gShHG7QpsiCSdbyiKdxhMDtw',
+  authDomain: 'moveintool.firebaseapp.com',
+  projectId: 'moveintool',
+  appId: '1:256913047931:web:b4391d5b2e1cee1880bdde',
 };
 
 export const cloudEnabled = Object.values(firebaseConfig).every(Boolean);
