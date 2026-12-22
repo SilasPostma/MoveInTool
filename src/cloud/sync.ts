@@ -31,7 +31,9 @@ function localEntries(): Entries {
 const pristine = Object.fromEntries(Object.entries(defaultLayouts()).map(([id, l]) => [id, encodeLayout(complete(l))]));
 const disposable = (id: string, value: string) => id === DIMS || value === pristine[id];
 
-const loadBase = (): Entries => JSON.parse(localStorage.getItem(BASE_KEY) ?? '{}');
+/** Brought up to date like the layouts themselves, so a new piece in the inventory doesn't look like an edit. */
+const loadBase = (): Entries =>
+  Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(BASE_KEY) ?? '{}') as Entries).map(([id, v]) => [id, id === DIMS ? v : encodeLayout(decodeLayout(id, v))]));
 const saveBase = (base: Entries) => localStorage.setItem(BASE_KEY, JSON.stringify(base));
 const setBase = (id: string, value: string | null) => {
   const base = loadBase();

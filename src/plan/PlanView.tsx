@@ -14,6 +14,7 @@ import {
   type Issue,
   type Pt,
 } from '../model/geometry';
+import { doorSeams } from '../model/owned';
 import type { ItemState } from '../model/types';
 import { defaultDoorOpen, useItems, useStore } from '../store';
 import { DRAG_MIME, commitDrop, draggedPiece, dropSpot, type DropSpot } from './drop';
@@ -384,7 +385,7 @@ export function PlanView({ issues }: { issues: Issue[] }) {
                   )}
                   {p.def.category === 'plants' && !p.def.wallMounted && <circle r={Math.min(fp.w, fp.d) * 0.22} className="pot" strokeWidth={k} />}
                   {!p.def.rug && !p.def.curtain && !p.def.round && <line x1={-fp.w / 2 + 2} y1={fp.d / 2 - 2.5 * k} x2={fp.w / 2 - 2} y2={fp.d / 2 - 2.5 * k} className="front-line" strokeWidth={3 * k} />}
-                  {p.def.id === 'wardrobe' && [1, 2, 3].map((i) => <line key={i} x1={-fp.w / 2 + ((fp.w - 25) / 3) * i} y1={fp.d / 2 - 6} x2={-fp.w / 2 + ((fp.w - 25) / 3) * i} y2={fp.d / 2} className="seam" strokeWidth={k} />)}
+                  {doorSeams(p.def.id, fp.w).map((x) => <line key={x} x1={x} y1={fp.d / 2 - 6} x2={x} y2={fp.d / 2} className="seam" strokeWidth={k} />)}
                   {p.def.id === 'bed' && (
                     <>
                       <rect x={-fp.w / 2 + 6} y={-fp.d / 2 + 12} width={fp.w / 2 - 10} height={34} rx={6} className="pillow" strokeWidth={k} />

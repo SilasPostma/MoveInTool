@@ -39,6 +39,46 @@ function footstoolRect(d: Dims, s: number) {
   return { x1: cx - 45, y1: d.d / 2, x2: cx + 45, y2: d.d / 2 + 70 };
 }
 
+/** Width of the mirror door on the narrow part of the PAX wardrobe. */
+export const PAX_MIRROR = 25;
+
+const paxFrame = (x: number, w: number, d: number, h: number) => box(x, -1, 0, w, d - 2, h, '#3a3330');
+const paxDoor = (x: number, w: number, d: number, h: number, mirror = false) =>
+  box(x, d / 2 - 1, 3, w - 0.4, 2, h - 3.5, mirror ? '#c9d3d8' : C.paxWood, mirror ? 'mirror' : 'wood');
+const paxHandle = (x: number, d: number, h: number) => box(x, d / 2 + 0.6, h * 0.42, 1.2, 1.2, 30, '#18181a', 'metal');
+
+/** The wide PAX part: two doors that open from the middle, so the handles sit on either side of it. */
+const paxWide = (x: number, w: number, d: number, h: number): Part[] => [
+  paxFrame(x, w, d, h),
+  paxDoor(x - w / 4, w / 2, d, h),
+  paxDoor(x + w / 4, w / 2, d, h),
+  paxHandle(x - 3, d, h),
+  paxHandle(x + 3, d, h),
+];
+
+/** The narrow PAX part: one door, with the handle next to the mirror on the right. */
+const paxNarrow = (x: number, w: number, d: number, h: number): Part[] => {
+  const seam = x + w / 2 - PAX_MIRROR;
+  return [
+    paxFrame(x, w, d, h),
+    paxDoor(x - PAX_MIRROR / 2, w - PAX_MIRROR, d, h),
+    paxDoor(seam + PAX_MIRROR / 2, PAX_MIRROR, d, h, true),
+    paxHandle(seam - 3, d, h),
+  ];
+};
+
+const paxBox = (x: number, h: number) => box(x, -4, h, 45, 35, 22, '#cdb894', 'paint');
+const paxBlanket = (x: number, h: number) => box(x, 0, h, 40, 30, 14, '#7a8a6a', 'fabric', { rz: 0.1 });
+
+/** Where one door ends and the next begins, in local x (drawn as short lines in the plan). */
+export function doorSeams(id: string, w: number): number[] {
+  const dw = (w - PAX_MIRROR) / 3;
+  if (id === 'wardrobe') return [1, 2, 3].map((i) => -w / 2 + dw * i);
+  if (id === 'wardrobe-wide') return [0];
+  if (id === 'wardrobe-narrow') return [w / 2 - PAX_MIRROR];
+  return [];
+}
+
 export const OWNED: FurnitureDef[] = [
   // ───────────── Living room ─────────────
   {
@@ -452,18 +492,40 @@ export const OWNED: FurnitureDef[] = [
     color: '#6a4c3c',
     frontClearance: 50,
     build: ({ w, d, h }) => {
-      const dw = (w - 25) / 3;
-      const fz = 3;
-      const fy = d / 2 - 1;
-      const doors = [0, 1, 2].map((i) => box(-w / 2 + dw * i + dw / 2, fy, fz, dw - 0.4, 2, h - fz - 0.5, C.paxWood, 'wood'));
-      const handles = [
-        box(-w / 2 + dw * 2 - 3, d / 2 + 0.6, h * 0.42, 1.2, 1.2, 30, '#18181a', 'metal'),
-        box(-w / 2 + dw * 2 + 3, d / 2 + 0.6, h * 0.42, 1.2, 1.2, 30, '#18181a', 'metal'),
-        box(w / 2 - 25 - 3, d / 2 + 0.6, h * 0.42, 1.2, 1.2, 30, '#18181a', 'metal'),
-      ];
-      return [box(0, -1, 0, w, d - 2, h, '#3a3330'), ...doors, box(w / 2 - 12.5, fy, fz, 24.6, 2, h - fz - 0.5, '#c9d3d8', 'mirror'), ...handles];
+      const wide = ((w - PAX_MIRROR) / 3) * 2; // the 100 cm frame at 175 wide
+      return [...paxWide(-w / 2 + wide / 2, wide, d, h), ...paxNarrow(wide / 2, w - wide, d, h)];
     },
-    decor: ({ w, h }) => [box(-w / 4, -4, h, 45, 35, 22, '#cdb894', 'paint'), box(w / 4, 0, h, 40, 30, 14, '#7a8a6a', 'fabric', { rz: 0.1 })],
+    decor: ({ w, h }) => [paxBox(-w / 4, h), paxBlanket(w / 4, h)],
+  },
+  {
+    id: 'wardrobe-wide',
+    name: 'Wardrobe, wide part (PAX)',
+    category: 'storage',
+    owned: true,
+    product: 'IKEA PAX, 100 cm frame, doors 50/50',
+    photos: ['IKEACloset.png'],
+    dims: { w: 100, d: 60, h: 201 },
+    status: 'confirmed',
+    note: 'The wide part of the wardrobe on its own. Use it with the mirror part instead of the full wardrobe. Hinged doors need about 50 cm of free space in front.',
+    color: '#6a4c3c',
+    frontClearance: 50,
+    build: ({ w, d, h }) => paxWide(0, w, d, h),
+    decor: ({ h }) => [paxBox(0, h)],
+  },
+  {
+    id: 'wardrobe-narrow',
+    name: 'Wardrobe, mirror part (PAX)',
+    category: 'storage',
+    owned: true,
+    product: 'IKEA PAX, 75 cm frame, door 50 + 25 mirror',
+    photos: ['IKEACloset.png'],
+    dims: { w: 75, d: 60, h: 201 },
+    status: 'confirmed',
+    note: 'The narrow part of the wardrobe, with the mirror, on its own. Use it with the wide part instead of the full wardrobe. Hinged doors need about 50 cm of free space in front.',
+    color: '#6a4c3c',
+    frontClearance: 50,
+    build: ({ w, d, h }) => paxNarrow(0, w, d, h),
+    decor: ({ h }) => [paxBlanket(0, h)],
   },
   {
     id: 'curtain-left',
