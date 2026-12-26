@@ -83,12 +83,12 @@ export const OWNED: FurnitureDef[] = [
   // ───────────── Living room ─────────────
   {
     id: 'sofa',
-    name: 'Sofa, 2-seat',
+    name: 'Sofa, 3-seat',
     category: 'seating',
     owned: true,
-    product: 'IKEA KIVIK 2-seat + footstool',
-    photos: ['IKEACouch.png', 'CouchDimensions.png'],
-    dims: { w: 190, d: 95, h: 83 },
+    product: 'IKEA KIVIK 3-seat + footstool',
+    photos: [],
+    dims: { w: 228, d: 95, h: 83 },
     status: 'confirmed',
     note: 'Seat height 45, seat depth 60, armrests 24 wide. The footstool (≈90 × 70) can go in front of either seat, or be left out.',
     color: '#5a6170',
@@ -112,11 +112,9 @@ export const OWNED: FurnitureDef[] = [
         box(-w / 2 + arm / 2, 0, 0, arm, d, h * 0.78, C.sofa, 'fabric'),
         box(w / 2 - arm / 2, 0, 0, arm, d, h * 0.78, C.sofa, 'fabric'),
         box(0, 0, 3, inner, d, 30, C.sofa, 'fabric'),
-        box(-inner / 4, 10, 33, inner / 2 - 1, d - 22, 12, C.sofaCushion, 'fabric'),
-        box(inner / 4, 10, 33, inner / 2 - 1, d - 22, 12, C.sofaCushion, 'fabric'),
+        ...[-1, 0, 1].map((n) => box((n * inner) / 3, 10, 33, inner / 3 - 1, d - 22, 12, C.sofaCushion, 'fabric')),
         box(0, -d / 2 + 9, 3, inner, 18, h - 13, C.sofa, 'fabric'),
-        box(-inner / 4, -d / 2 + 24, 42, inner / 2 - 2, 16, h - 44, C.sofaCushion, 'fabric'),
-        box(inner / 4, -d / 2 + 24, 42, inner / 2 - 2, 16, h - 44, C.sofaCushion, 'fabric'),
+        ...[-1, 0, 1].map((n) => box((n * inner) / 3, -d / 2 + 24, 42, inner / 3 - 2, 16, h - 44, C.sofaCushion, 'fabric')),
       ];
       const s = sideSign(o);
       if (s) {
