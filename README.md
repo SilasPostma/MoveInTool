@@ -20,9 +20,9 @@ Then open http://localhost:5173. Pushing to `main` builds and deploys the site t
 - **3D:** a cut-away overview, or a first-person walk-through at standing (160 cm) or seated (110 cm) eye height. Press E or click to open/close doors, curtains and blinds. A time-of-day slider moves the sun along its mid-April path; at night every lamp glows.
 - **Layout variants:** save several layouts, undo/redo, and export/import them as JSON. The ⋯ menu also saves the active variant as a 3D model (`.glb`, true size in metres), with full rooms or as a dollhouse. Everything is saved automatically in the browser (localStorage).
 - **Sizes:** you can correct any piece's dimensions in the inspector. ✓ means confirmed, ≈ means estimated.
-- **Catalog:** your own furniture plus about 40 ideas in the same cozy style, all with rendered previews: dining tables and chairs, bookcases, cabinets, desks, lamps, plants, mirrors, rugs and room dividers. Any piece can be placed as often as you like (Ctrl+D duplicates). The PAX wardrobe is there as one piece and as two loose parts (wide, and narrow with the mirror).
+- **Catalog:** your own furniture plus over 40 ideas in the same cozy style, all with rendered previews: dining tables and chairs, bookcases, cabinets, desks, lamps, plants, mirrors, rugs, room dividers, IKEA KALLAX and a docked Roomba. Any piece can be placed as often as you like (Ctrl+D duplicates). The PAX wardrobe is there as one piece and as two loose parts (wide, and narrow with the mirror).
 - **Scalable pieces** (⇲): tables, shelves, cabinets, desks, rugs and dividers have size sliders. Each copy keeps its own size.
-- **Colours and options:** catalog pieces such as rugs, chairs, lamp shades and plant pots have colour swatches. Options include the sofa footstool side, the TV unit's tall cabinet side, the bed headboard and see-through shelving.
+- **Colours and options:** catalog pieces such as rugs, chairs, lamp shades and plant pots have colour swatches. Options include the living room rug's pattern (Berber or Persian), KALLAX versions (1×2 to 5×5), finishes and inserts, the sofa footstool side, the TV unit's tall cabinet side, the bed headboard and see-through shelving.
 - **Styling:** most pieces have a *Styled* switch that adds books, plants, pillows, a monitor and so on (S toggles it for the selection).
 
 ## Sharing designs

@@ -381,7 +381,14 @@ export function PlanView({ issues }: { issues: Issue[] }) {
                   {p.def.round ? (
                     <ellipse cx={0} cy={0} rx={fp.w / 2} ry={fp.d / 2} fill={p.def.rug && fill === p.def.color ? '#d8c49a' : fill} className="furn-body" strokeWidth={(sel ? 2.2 : 1.1) * k} />
                   ) : (
-                    <rect x={-fp.w / 2} y={-fp.d / 2} width={fp.w} height={fp.d} fill={p.def.id === 'rug' ? 'url(#rug)' : fill} className="furn-body" strokeWidth={(sel ? 2.2 : 1.1) * k} />
+                    <rect x={-fp.w / 2} y={-fp.d / 2} width={fp.w} height={fp.d} fill={p.def.id === 'rug' ? (p.opts.pattern === 'persian' ? '#c9a28f' : 'url(#rug)') : fill} className="furn-body" strokeWidth={(sel ? 2.2 : 1.1) * k} />
+                  )}
+                  {p.def.id === 'rug' && p.opts.pattern === 'persian' && (
+                    <g pointerEvents="none" stroke="#c9a28f" strokeWidth={1.2}>
+                      <rect x={-fp.w / 2 + 28} y={-fp.d / 2 + 28} width={fp.w - 56} height={fp.d - 56} fill="#2f453d" fillOpacity={0.7} />
+                      <rect x={-fp.w / 2 + 6} y={-fp.d / 2 + 6} width={fp.w - 12} height={fp.d - 12} fill="none" stroke="#5d6d66" />
+                      {[-0.24, 0, 0.24].map((u) => <ellipse key={u} cx={fp.w * u} rx={fp.w * 0.07} ry={fp.d * 0.12} fill="#c9a28f" />)}
+                    </g>
                   )}
                   {p.def.category === 'plants' && !p.def.wallMounted && <circle r={Math.min(fp.w, fp.d) * 0.22} className="pot" strokeWidth={k} />}
                   {!p.def.rug && !p.def.curtain && !p.def.round && <line x1={-fp.w / 2 + 2} y1={fp.d / 2 - 2.5 * k} x2={fp.w / 2 - 2} y2={fp.d / 2 - 2.5 * k} className="front-line" strokeWidth={3 * k} />}

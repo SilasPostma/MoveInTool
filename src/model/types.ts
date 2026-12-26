@@ -84,6 +84,7 @@ export type MaterialKind =
   | 'mirror'
   | 'ribbed'
   | 'rug'
+  | 'persian'
   | 'screen'
   | 'lamp'
   | 'shade'
@@ -145,7 +146,7 @@ export type FurnitureDef = {
   /** scalable pieces: allowed range per dimension */
   resize?: { w?: [number, number]; d?: [number, number]; h?: [number, number] };
   /** extra choices, e.g. which side the sofa's footstool is on */
-  options?: { id: string; label: string; choices: { value: string; label: string }[]; default: string; /** choices are colours (hex values), shown as swatches */ swatch?: boolean }[];
+  options?: { id: string; label: string; choices: { value: string; label: string; /** picking this choice sets the size of the copy */ size?: Partial<Dims> }[]; default: string; /** choices are colours (hex values), shown as swatches */ swatch?: boolean }[];
   /** emits light at night */
   light?: { z: number; color: string; intensity: number };
   build: (d: Dims, o: Opts) => Part[];

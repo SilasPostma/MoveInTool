@@ -4,7 +4,7 @@ import { hasDecor, partsFor } from '../model/furniture';
 import type { Placed } from '../model/geometry';
 import type { Part } from '../model/types';
 import { useStore } from '../store';
-import { ribbedTex, rugTex, woodGrain } from './textures';
+import { persianRugTex, ribbedTex, rugTex, woodGrain } from './textures';
 
 const M = 0.01; // cm → m
 
@@ -55,6 +55,9 @@ export function materialFor(p: Part, night: boolean): THREE.Material {
     }
     case 'rug':
       m = new THREE.MeshStandardMaterial({ color: '#ffffff', map: rugTex(), roughness: 1 });
+      break;
+    case 'persian':
+      m = new THREE.MeshStandardMaterial({ color: '#ffffff', map: persianRugTex(), roughness: 1 });
       break;
     case 'screen':
       m = new THREE.MeshStandardMaterial({ color, roughness: 0.15, metalness: 0.3 });
@@ -125,7 +128,7 @@ export function PartMesh({ p, night, shadows = true, index = 0 }: { p: Part; nig
   if (p.shape === 'curtain' && curtainGeo) {
     return <mesh geometry={curtainGeo} material={mat} position={pos} castShadow={shadows} receiveShadow />;
   }
-  if (p.mat === 'rug') {
+  if (p.mat === 'rug' || p.mat === 'persian') {
     // map the rug texture once across the full rug
     return (
       <mesh position={pos} scale={[p.w * M, p.h * M, p.d * M]} receiveShadow>

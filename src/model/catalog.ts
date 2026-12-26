@@ -10,6 +10,113 @@ import type { FurnitureDef, Part } from './types';
 
 const W = COL.walnut;
 
+/** A moulding that follows a curve on a front face at depth y: short bars from point to point (x, z). */
+function moulding(pts: [number, number][], y: number, t: number, depth: number, color: string): Part[] {
+  return pts.slice(1).map(([x2, z2], i) => {
+    const [x1, z1] = pts[i];
+    const len = Math.hypot(x2 - x1, z2 - z1) + t * 0.4;
+    return box((x1 + x2) / 2, y, (z1 + z2) / 2 - t / 2, len, depth, t, color, 'wood', { ry: Math.atan2(z2 - z1, x2 - x1) });
+  });
+}
+
+/** Louis XV style sideboard: a centre section that stands forward, carved doors, a scalloped apron and curved legs. */
+function carvedSideboard(w: number, d: number, h: number): Part[] {
+  const C = { body: '#7a3319', dark: '#5c2412', carve: '#8f4220', panel: '#b86f35' };
+  const out: Part[] = [];
+  const leg = 15; // floor to underside of the apron's top edge
+  const top = h - 3;
+  const cw = w * 0.46; // centre section
+  const sw = (w - 4 - cw) / 2; // side sections
+  const back = -d / 2;
+  const fs = d / 2 - 7; // front of the side sections
+  const fc = d / 2 - 2; // front of the centre section
+
+  out.push(box(0, (back + fs) / 2, leg, w - 4, fs - back, top - leg, C.body, 'wood'));
+  out.push(box(0, (back + fc) / 2, leg, cw, fc - back, top - leg, C.body, 'wood'));
+  // moulded top in two steps, following the centre section
+  for (const [z, t, o, col] of [[top - 1.5, 1.6, 0.8, C.dark], [top, 3, 2, C.body]] as const) {
+    out.push(box(0, (back + fs + o) / 2, z, w - 4 + 2 * o, fs + o - back, t, col, 'wood'));
+    out.push(box(0, (back + fc + o) / 2, z, cw + 2 * o, fc + o - back, t, col, 'wood'));
+  }
+
+  // cabriole legs: a full knee, a slim ankle and a small scroll foot
+  const cabriole = (x: number, y: number) => {
+    out.push(sph(x, y - 1, leg - 6, 6.5, 6.5, 10, C.body, 'wood'));
+    out.push(cyl(x, y - 1.6, 1.5, 2.8, leg - 4, C.body, 'wood', 1.6));
+    out.push(sph(x, y - 0.6, 0, 4.4, 5.2, 3.4, C.dark, 'wood'));
+  };
+  for (const s of [-1, 1]) {
+    cabriole(s * (w / 2 - 5.2), fs - 2);
+    cabriole(s * (cw / 2 - 3), fc - 2);
+    out.push(box(s * (w / 2 - 4.2), back + 2.2, 0, 4, 4, leg, C.body, 'wood'));
+  }
+
+  // scalloped apron under a section, lowest at the sides and at a carved shell in the middle
+  const apron = (x: number, aw: number, y: number) => {
+    const n = 20;
+    const dip = (u: number) => 2 + 3.2 * Math.abs(Math.cos(u * Math.PI * 1.5)) ** 1.5 + (Math.abs(u) > 0.8 ? 1.5 : 0);
+    const edge: [number, number][] = [];
+    for (let i = 0; i < n; i++) {
+      const u = ((i + 0.5) / n) * 2 - 1;
+      out.push(box(x + (u * aw) / 2, y - 1, leg - dip(u), aw / n + 0.1, 2, dip(u) + 0.5, C.body, 'wood'));
+      edge.push([x + (u * aw) / 2, leg - dip(u) + 0.4]);
+    }
+    out.push(...moulding(edge, y + 0.2, 0.9, 0.8, C.carve));
+    out.push(sph(x, y + 0.2, leg - 3.6, 6, 1.6, 4, C.carve, 'wood'));
+  };
+
+  const door = (x: number, dw: number, z: number, dh: number, y: number) => {
+    out.push(box(x, y + 0.3, z, dw, 1.4, dh, C.body, 'wood'));
+    const pw = dw - 9;
+    const pz = z + 5;
+    const ph = dh - 9;
+    out.push(box(x, y + 0.8, pz, pw, 1, ph, C.panel, 'wood'));
+    // raised moulding on three sides, a double swag above
+    for (const s of [-1, 1]) out.push(box(x + (s * pw) / 2, y + 1.2, pz, 1.3, 1.4, ph - 5, C.carve, 'wood'));
+    out.push(box(x, y + 1.2, pz - 0.6, pw + 1.3, 1.4, 1.3, C.carve, 'wood'));
+    const zt = pz + ph;
+    for (const s of [-1, 1]) {
+      const swag: [number, number][] = [];
+      for (let i = 0; i <= 8; i++) {
+        const u = i / 8;
+        swag.push([x + (s * pw * u) / 2, zt - 1 - 5 * u + 3 * Math.sin(u * Math.PI * 2 - 0.4)]);
+      }
+      out.push(...moulding(s > 0 ? swag : swag.reverse(), y + 1.4, 1.8, 1.6, C.carve));
+      out.push(sph(x + s * 4, y + 1.6, zt - 5.5, 5, 1.8, 3, C.carve, 'wood', { ry: s * 0.6 }));
+    }
+    // rosette with a small drop below
+    out.push(disc(x, y + 1.8, zt - 6, 6, 1.4, C.carve, 'wood'));
+    out.push(sph(x, y + 2.4, zt - 4.6, 3.2, 1.6, 3.2, C.dark, 'wood'));
+    out.push(sph(x, y + 1.4, zt - 10, 2.4, 1.4, 4.6, C.carve, 'wood'));
+  };
+  const plate = (x: number, y: number, z: number, pw: number, ph: number) => out.push(box(x, y, z, pw, 0.4, ph, COL.brass, 'brass'));
+
+  const dz = leg + 2;
+  const full = top - 3 - dz;
+  for (const s of [-1, 1]) {
+    const x = s * (cw / 2 + sw / 2);
+    door(x, sw - 3, dz, full, fs);
+    plate(x - s * (sw / 2 - 3.6), fs + 1.2, dz + full * 0.5, 1.4, 7); // keyhole on the centre side
+    for (const k of [0.14, 0.8]) out.push(cyl(x + s * (sw / 2 - 1.2), fs + 1, dz + full * k, 1.1, 6, COL.brass, 'brass')); // hinges
+    apron(x, sw - 4, fs);
+  }
+  const drawer = Math.min(15, full * 0.22);
+  const half = (cw - 5) / 2;
+  for (const s of [-1, 1]) {
+    const x = s * (half / 2 + 0.5);
+    door(x, half - 0.5, dz, full - drawer - 1.5, fc);
+    plate(x - s * (half / 2 - 2.6), fc + 1.2, dz + full * 0.38, 1.4, 7);
+    const z = dz + full - drawer;
+    out.push(box(x, fc + 0.3, z, half - 0.5, 1.4, drawer, C.body, 'wood'));
+    out.push(box(x, fc + 0.7, z + 2, half - 5, 1.2, drawer - 4, C.carve, 'wood'));
+    out.push(box(x, fc + 0.9, z + 3.2, half - 7.4, 1.2, drawer - 6.4, C.panel, 'wood'));
+    plate(x, fc + 1.6, z + drawer / 2 - 1.4, 9, 2.8);
+    out.push(cyl(x, fc + 2.2, z + drawer / 2 - 3, 1, 6, COL.brass, 'brass', 1, { ry: Math.PI / 2 }));
+  }
+  apron(0, cw - 8, fc);
+  return out;
+}
+
 /**
  * A folding screen of n hinged panels standing in a zigzag. w = footprint width, d = zigzag depth
  * (make it small for a nearly flat screen). panel(m, pw, H) adds the parts of one panel through m(u, z, len, h, color, mat, depth),
@@ -124,6 +231,104 @@ function foliage(cx: number, cy: number, z: number, w: number, h: number, seed: 
   }
   return out;
 }
+
+// ── IKEA KALLAX ──────────────────────────────────────────────────────────
+const KALLAX_FINISH = [
+  { value: '#f1f0ec', label: 'White' },
+  { value: '#2e2724', label: 'Black-brown' },
+  { value: '#d9c4a0', label: 'White stained oak effect' },
+  { value: '#8d8c89', label: 'Grey' },
+];
+
+/** Centre x, bottom z, width and height of every KALLAX compartment, bottom row first. The number of compartments follows the size (35 cm steps). */
+function kallaxCells(w: number, h: number) {
+  const T = 4; // thick outer frame
+  const t = 1.6; // thin inner shelves
+  const count = (v: number) => Math.max(1, Math.round((v - 2 * T + t) / 35.1));
+  const nx = count(w);
+  const nz = count(h);
+  const cw = (w - 2 * T - (nx - 1) * t) / nx;
+  const ch = (h - 2 * T - (nz - 1) * t) / nz;
+  const cells: { x: number; z: number; k: number }[] = [];
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) cells.push({ x: -w / 2 + T + i * (cw + t) + cw / 2, z: T + j * (ch + t), k: i + j * nx });
+  return { T, t, cw, ch, cells, nx, nz };
+}
+
+/** Compartments that get an insert: about half of them, from the bottom up, never the whole unit. */
+const kallaxFilled = (o: Record<string, string>, k: number, n: number) => o.inserts !== 'open' && k < Math.max(1, Math.floor(n / 2));
+
+const KALLAX_SIZES: [label: string, w: number, h: number][] = [
+  ['1×2', 42, 77],
+  ['1×4', 42, 147],
+  ['2×2', 77, 77],
+  ['2×3', 77, 112],
+  ['2×4', 77, 147],
+  ['4×2', 147, 77],
+  ['3×4', 112, 147],
+  ['4×4', 147, 147],
+  ['5×5', 182, 182],
+];
+
+/** IKEA KALLAX in all its sizes (columns × rows). Inserts fill the lower half. */
+const KALLAX: FurnitureDef = {
+  id: 'kallax',
+  name: 'KALLAX shelf',
+  category: 'storage',
+  owned: false,
+  product: 'IKEA KALLAX shelving unit',
+  photos: [],
+  dims: { w: 77, d: 39, h: 147 },
+  status: 'estimate',
+  note: 'Pick a version (columns × rows), or drag the sliders: compartments are added in 35 cm steps. Open at the back. Boxes or doors go in the lower compartments. Finishes differ per size and country, so check IKEA.',
+  color: '#f1f0ec',
+  resize: { w: [42, 182], h: [42, 182] },
+  options: [
+    { id: 'version', label: 'Version', default: '2×4', choices: KALLAX_SIZES.map(([label, w, h]) => ({ value: label, label, size: { w, h } })) },
+    colorOption(KALLAX_FINISH, '#f1f0ec', 'Finish'),
+    {
+      id: 'inserts',
+      label: 'Inserts',
+      default: 'open',
+      choices: [
+        { value: 'open', label: 'Open' },
+        { value: 'boxes', label: 'Boxes' },
+        { value: 'doors', label: 'Doors' },
+      ],
+    },
+  ],
+  build: ({ w, d, h }, o) => {
+    const { T, t, cw, ch, cells, nx, nz } = kallaxCells(w, h);
+    const mat = o.color === '#d9c4a0' || o.color === '#2e2724' ? 'wood' : 'paint';
+    const out: Part[] = [box(0, 0, 0, w, d, T, o.color, mat), box(0, 0, h - T, w, d, T, o.color, mat)];
+    for (const s of [-1, 1]) out.push(box(s * (w / 2 - T / 2), 0, T, T, d, h - 2 * T, o.color, mat));
+    for (let i = 1; i < nx; i++) out.push(box(-w / 2 + T + i * (cw + t) - t / 2, 0, T, t, d - 0.6, h - 2 * T, o.color, mat));
+    for (let j = 1; j < nz; j++) out.push(box(0, 0, T + j * (ch + t) - t, w - 2 * T, d - 0.8, t, o.color, mat));
+    for (const { x, z, k } of cells) {
+      if (!kallaxFilled(o, k, nx * nz)) continue;
+      if (o.inserts === 'boxes') {
+        out.push(box(x, 0, z, cw - 1.2, d - 3, ch - 1.5, k % 2 ? COL.linen : '#7d7a74', 'fabric'));
+        out.push(box(x, d / 2 - 1.3, z + ch * 0.68, 8, 0.6, 2.2, '#3a3835', 'fabric'));
+      } else {
+        out.push(box(x, 0, z, cw - 0.4, d - 2, ch - 0.4, shade(o.color, -0.06), mat));
+        out.push(cyl(x + cw / 2 - 4, d / 2 - 0.9, z + ch / 2 - 1.2, 2.2, 2.4, COL.anthracite, 'metal', 1, { rx: Math.PI / 2 }));
+      }
+    }
+    return out;
+  },
+  decor: ({ w, d, h }, o) => {
+    const { cw, ch, cells, nx, nz } = kallaxCells(w, h);
+    const out: Part[] = [];
+    for (const { x, z, k } of cells) {
+      if (kallaxFilled(o, k, nx * nz)) continue;
+      const pick = (k * 3 + Math.floor(k / nx)) % 5;
+      if (pick === 0 || pick === 3) out.push(...bookRow(x - cw / 2 + 1, x + cw / 2 - 1, 1, z, d - 10, ch - 6, 500 + k * 7, 0.85));
+      else if (pick === 1) out.push(...plant(x, 0, z, 0.75, 520 + k, COL.potTerracotta));
+      else if (pick === 2) out.push(...bookStack(x, 0, z, 4, 540 + k));
+      else out.push(...statue(x, 0, z, 1, '#9a7a44'));
+    }
+    return out;
+  },
+};
 
 export const CATALOG: FurnitureDef[] = [
   // ───────────── Tables ─────────────
@@ -353,6 +558,7 @@ export const CATALOG: FurnitureDef[] = [
       return out;
     },
   },
+  KALLAX,
   {
     id: 'sideboard',
     name: 'Sideboard, ribbed walnut',
@@ -379,6 +585,26 @@ export const CATALOG: FurnitureDef[] = [
       ...bookStack(0, 2, h, 3, 71),
       ...statue(16, 0, h + 7, 0.8, '#9a7a44'),
       ...plant(w / 2 - 22, 0, h, 1.2, 8, COL.potTerracotta),
+    ],
+  },
+  {
+    id: 'sideboard-carved',
+    name: 'Carved sideboard, cherry',
+    category: 'storage',
+    owned: false,
+    photos: [],
+    dims: { w: 210, d: 52, h: 95 },
+    status: 'estimate',
+    note: 'Louis XV style buffet with carved doors, two drawers and curved legs. The size is estimated from a photo: measure it and adjust.',
+    color: '#8f4a28',
+    frontClearance: 50,
+    resize: { w: [150, 260], d: [42, 65], h: [80, 110] },
+    build: ({ w, d, h }) => carvedSideboard(w, d, h),
+    decor: ({ w, h }) => [
+      ...vase(-w / 2 + 28, -4, h, 0.9, COL.cream),
+      ...bookStack(4, 0, h, 3, 53),
+      ...candle(w / 2 - 40, 2, h, 12, COL.cream),
+      ...candle(w / 2 - 31, -3, h, 8, COL.cream),
     ],
   },
   {
@@ -811,6 +1037,41 @@ export const CATALOG: FurnitureDef[] = [
     onSurface: true,
     color: '#7b2f2a',
     build: () => [...bookStack(0, 0, 0, 5, 3, 26, 20), ...candle(0, 0, 13, 8, '#f3eee3')],
+  },
+  {
+    id: 'roomba',
+    name: 'Roomba in its dock',
+    category: 'decor',
+    owned: false,
+    product: 'iRobot Roomba with a self-emptying docking station',
+    photos: [],
+    dims: { w: 34, d: 54, h: 34 },
+    status: 'estimate',
+    note: 'Back against the wall. Keep the floor in front free so the robot can drive out and back in. Sizes differ per model: measure yours.',
+    color: '#3a3b3e',
+    build: ({ w, d, h }) => {
+      const dia = Math.min(w, d * 0.63);
+      const ry = d / 2 - dia / 2; // robot, nose to the station
+      const td = d - dia - 1; // depth of the station
+      const ty = -d / 2 + td / 2;
+      const K = '#232427';
+      const rh = 8;
+      return [
+        // station: ramp, tower, ribbed front, lid and status light
+        box(0, -d / 2 + (td + dia * 0.55) / 2, 0, w * 0.86, td + dia * 0.55, 1.2, K),
+        box(0, ty, 1, w * 0.9, td, h - 3, K),
+        box(0, ty, h - 2.6, w * 0.92, td + 0.4, 2.6, '#35363a'),
+        ...Array.from({ length: 13 }, (_, i) => box((i - 6) * w * 0.066, ty + td / 2 + 0.2, 12, w * 0.034, 0.6, h - 16, '#3c3d42')),
+        box(0, ty + td / 2 + 0.3, 10, 5, 0.5, 0.7, '#dfe9f2', 'lamp'),
+        // robot
+        cyl(0, ry, 1.4, dia - 1, rh - 2, '#1a1b1d'),
+        cyl(0, ry, 2.2, dia, rh - 4, '#2b2c30'),
+        cyl(0, ry, 1.4 + rh - 2, dia - 1.6, 0.8, '#3f4145', 'metal'),
+        cyl(0, ry, 2.2 + rh - 2, dia * 0.62, 0.35, '#26272a', 'metal'),
+        cyl(0, ry, 2.5 + rh - 2, 5.4, 0.4, '#b9bcc0', 'metal'),
+        cyl(0, ry, 2.8 + rh - 2, 3.6, 0.35, '#e9edf0', 'lamp'),
+      ];
+    },
   },
   {
     id: 'basket',

@@ -472,12 +472,17 @@ export function Inspector() {
               ))}
             </div>
           ) : (
-            <div className="seg small">
-              {o.choices.map((c) => (
-                <button key={c.value} className={opts[o.id] === c.value ? 'on' : ''} onClick={() => st.patchItems({ [id]: { opts: { ...it.opts, [o.id]: c.value } } }, true)}>
-                  {c.label}
-                </button>
-              ))}
+            <div className={`seg small${o.choices.length > 4 ? ' wrap' : ''}`}>
+              {o.choices.map((c) => {
+                // size choices follow the actual size, so they stay right when the sliders are used
+                const on = c.size ? (['w', 'd', 'h'] as const).every((k) => c.size![k] === undefined || c.size![k] === d[k]) : opts[o.id] === c.value;
+                const patch = c.size ? { size: { ...d, ...c.size } } : { opts: { ...it.opts, [o.id]: c.value } };
+                return (
+                  <button key={c.value} className={on ? 'on' : ''} onClick={() => st.patchItems({ [id]: patch }, true)}>
+                    {c.label}
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

@@ -257,6 +257,8 @@ label.toggle small { display: block; font-size: 11px; }
 .opt { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
 .opt > span { font-size: 11.5px; color: var(--muted); }
 .opt .seg { display: flex; }
+.opt .seg.wrap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); }
+.opt .seg.wrap button + button { border-left: none; }
 
 .sliders { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .slider { display: grid; grid-template-columns: 56px 1fr 34px; align-items: center; gap: 8px; font-size: 12px; }

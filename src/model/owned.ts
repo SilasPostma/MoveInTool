@@ -148,7 +148,7 @@ export const OWNED: FurnitureDef[] = [
   },
   {
     id: 'rug',
-    name: 'Rug, Berber diamond',
+    name: 'Living room rug',
     category: 'textiles',
     owned: true,
     photos: [],
@@ -156,7 +156,19 @@ export const OWNED: FurnitureDef[] = [
     status: 'confirmed',
     color: '#e8e1d3',
     rug: true,
-    build: ({ w, d, h }) => [box(0, 0, 0, w, d, h, '#efe8da', 'rug')],
+    resize: { w: [100, 400], d: [80, 300] },
+    options: [
+      {
+        id: 'pattern',
+        label: 'Pattern',
+        default: 'berber',
+        choices: [
+          { value: 'berber', label: 'Berber diamond' },
+          { value: 'persian', label: 'Persian' },
+        ],
+      },
+    ],
+    build: ({ w, d, h }, o) => [o.pattern === 'persian' ? box(0, 0, 0, w, d, h, '#b98f7c', 'persian') : box(0, 0, 0, w, d, h, '#efe8da', 'rug')],
   },
   {
     id: 'coffeetable',
